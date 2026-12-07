@@ -32,7 +32,7 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:calc(var(--
 .hrow{display:flex;align-items:center;gap:8px;height:44px}
 .logo{font-size:20px;font-weight:800;letter-spacing:-.03em}
 .logo i{font-style:normal;color:var(--blue)}
-.rg{margin-left:auto;border:0;background:var(--card);border-radius:12px;height:38px;padding:0 30px 0 12px;font-weight:700;font-size:15px;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 15px) 17px,calc(100% - 10px) 17px;background-size:5px 5px;background-repeat:no-repeat;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.rg{border:0;background:var(--card);border-radius:12px;height:38px;padding:0 30px 0 12px;font-weight:700;font-size:15px;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 15px) 17px,calc(100% - 10px) 17px;background-size:5px 5px;background-repeat:no-repeat;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--fill);border-radius:14px;padding:4px;margin:8px 0 10px}
 .seg button{border:0;background:none;height:42px;border-radius:11px;font-size:16px;font-weight:700;color:var(--sub);display:flex;align-items:center;justify-content:center;gap:6px}
 .seg button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
@@ -146,6 +146,34 @@ table.st td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right
 .res .r{text-align:right}
 .res .r b{display:block;font-size:15px}
 .res .r small{font-size:12px;color:var(--blue);font-weight:700}
+.hbtn{position:relative;border:0;background:var(--card);width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--sub);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.hbtn i{position:absolute;top:3px;right:3px;min-width:16px;height:16px;border-radius:8px;background:var(--red);color:#fff;font-size:10.5px;font-style:normal;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.hbtn i:empty{display:none}
+.rgs{margin-left:auto;display:flex;gap:6px}
+.rg2{margin-left:0}
+.mk2{font-size:12px;font-weight:700;color:var(--green);background:var(--green2);padding:2px 7px;border-radius:6px}
+.mk2.hi{color:var(--red);background:var(--red2)}
+.calc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.calc label{display:block;font-size:12px;color:var(--sub);font-weight:600;margin-bottom:2px}
+.calc input{width:100%;border:0;background:var(--fill);border-radius:10px;height:42px;padding:0 10px;font-weight:700;font-size:15px;text-align:right}
+.calc input:focus{outline:2px solid var(--blue)}
+.crow{display:flex;justify-content:space-between;padding:7px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.crow:last-child{border-bottom:0}
+.crow b{font-variant-numeric:tabular-nums}
+.crow.tot{font-size:15.5px;font-weight:800}
+.al{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line);width:100%;text-align:left;border-left:0;border-right:0;border-top:0;background:none}
+.al:last-child{border-bottom:0}
+.al .ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:17px;background:var(--fill)}
+.al b{display:block;font-size:14.5px}
+.al small{display:block;font-size:12.5px;color:var(--sub);line-height:1.45}
+.sv{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.sv:last-child{border-bottom:0}
+.sv .l{flex:1}
+.sv .l b{display:block;font-size:14.5px}
+.sv .l small{font-size:12.5px;color:var(--sub)}
+.sv .new{font-size:12px;font-weight:800;color:#fff;background:var(--red);border-radius:8px;padding:2px 7px}
+.sbtn{border:0;background:var(--fill);border-radius:10px;height:34px;padding:0 12px;font-size:13px;font-weight:700;color:var(--ink)}
+.sbtn.pri{background:var(--blue);color:#fff}
 .toast{position:fixed;left:50%;bottom:calc(80px + var(--sb));transform:translateX(-50%);background:#191f28;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 </style>
@@ -154,7 +182,8 @@ table.st td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right
 <header><div class="wrap">
   <div class="hrow">
     <h1 class="logo">경매<i>모아</i></h1>
-    <select class="rg" id="region" aria-label="지역"></select>
+    <div class="rgs"><select class="rg" id="region" aria-label="시도"></select><select class="rg rg2" id="gu" aria-label="시군구"></select>
+    <button class="hbtn" id="bell" aria-label="알림"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i id="bellN"></i></button></div>
   </div>
   <div class="seg" role="tablist" aria-label="물건 종류">
     <button role="tab" id="t-re" aria-selected="true">🏠 부동산</button>
@@ -190,8 +219,9 @@ const RISK = ['유치권','법정지상권','분묘기지권','선순위','대�
 const $ = s => document.querySelector(s);
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const S = {
-  kind: LS.get('kind', 're'), view: 'list', region: LS.get('region', ''), q: '', shown: 40,
-  f: { src: 'all', cls: [], fail: 0, price: 0, due: 0, sort: 'date', yr: 0, fuel: '' },
+  kind: LS.get('kind', 're'), view: 'list', region: LS.get('region', ''), gu: '', q: '', shown: 40,
+  f: { src: 'all', cls: [], fail: 0, price: 0, due: 0, sort: 'date', yr: 0, fuel: '', safe: 0 },
+  saved: LS.get('saved', []), alerts: [],
   meta: null, base: null, re: {}, car: null, res: null, fav: LS.get('fav', {}),
 };
 const today = (() => { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); })();
@@ -212,6 +242,18 @@ function dday(d) {
 }
 const wonMid = n => { n = Math.round(n || 0); const e = Math.floor(n / 1e8), m = Math.round((n % 1e8) / 1e4); return e ? `${e}억${m ? ' ' + m.toLocaleString() + '만' : ''}` : `${m.toLocaleString()}만`; };
 const md = d => d ? `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일` : '';
+// 시군구: 주소에서 뽑아요 (세종은 읍·면·동)
+function guOf(it) {
+  if (it._gu !== undefined) return it._gu;
+  const t = String(it.addr || it.loc || '').replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter((x, i) => i === 0 || !/(특별시|광역시|특별자치시|특별자치도|[^구]도)$/.test(x));
+  let g = '';
+  if (it.sido === '세종') g = it.emd || (/[읍면동]$/.test(t[1] || '') ? t[1] : '');
+  else if (t[1]) { g = t[1]; if (/시$/.test(t[1]) && /구$/.test(t[2] || '')) g = `${t[1]} ${t[2]}`; }
+  if (!/[시군구읍면동]$/.test(g)) g = it.sgg || '';
+  return (it._gu = g);
+}
+// 실거래 시세: 단지 이름까지 맞고 면적을 아는 경우에만 '시세'로 써요
+const mktPrice = it => { const m = it.mkt; return m && m.sure && m.area ? (m.med || m.last?.[0] || 0) : 0; };
 const srcName = s => s === 'c' ? '법원경매' : '공매';
 const risks = it => RISK.filter(r => (it.note || '').includes(r) || (it.area || '').includes(r));
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800); }
@@ -245,7 +287,7 @@ function renderFilters() {
   if (re) {
     h += chip('src', 'all', '전체') + chip('src', 'c', '법원경매') + chip('src', 'o', '공매') + '<span class="sep"></span>';
     h += CLS.map(c => chip('cls', c, c)).join('') + '<span class="sep"></span>';
-    h += sel('price', PRICE_RE);
+    h += sel('price', PRICE_RE) + chip('safe', S.f.safe ? 0 : 1, '위험 빼고').replace('aria-pressed="false"', `aria-pressed="${!!S.f.safe}"`);
   } else {
     h += sel('price', PRICE_CAR) + sel('yr', [[0, '연식 전체'], [5, '5년 이내'], [10, '10년 이내'], [15, '15년 이내']]) + sel('fuel', [['', '연료 전체'], ['가솔린', '가솔린'], ['디젤', '디젤'], ['LPG', 'LPG'], ['하이브리드', '하이브리드'], ['전기', '전기']]);
   }
@@ -255,7 +297,7 @@ function renderFilters() {
 $('#filt').addEventListener('click', e => {
   const b = e.target.closest('.fc'); if (!b) return;
   const k = b.dataset.k, v = b.dataset.val;
-  if (k === 'cls') { const i = S.f.cls.indexOf(v); i < 0 ? S.f.cls.push(v) : S.f.cls.splice(i, 1); } else S.f[k] = v;
+  if (k === 'cls') { const i = S.f.cls.indexOf(v); i < 0 ? S.f.cls.push(v) : S.f.cls.splice(i, 1); } else if (k === 'safe') S.f.safe = S.f.safe ? 0 : 1; else S.f[k] = v;
   S.shown = 40; renderFilters(); render();
 });
 $('#filt').addEventListener('change', e => { const s = e.target.closest('select'); if (!s) return; S.f[s.dataset.k] = s.dataset.k === 'fuel' ? s.value : +s.value; S.shown = 40; renderFilters(); render(); });
@@ -267,6 +309,8 @@ function applyFilters(items) {
   let out = items.filter(it => {
     if (re && f.src !== 'all' && it.src !== f.src) return false;
     if (re && f.cls.length && !f.cls.includes(it.cls)) return false;
+    if (re && S.gu && guOf(it) !== S.gu) return false;
+    if (re && f.safe && risks(it).length) return false;
     if (pr && pr[0] && !(it.min >= pr[2] && it.min < pr[3])) return false;
     if (f.fail && (it.fail || 0) < f.fail) return false;
     if (f.due) { const d = dday(it.date).diff; if (d == null || d < 0 || d > f.due) return false; }
@@ -287,7 +331,7 @@ function reCard(it) {
   return `<button class="card" data-id="${esc(it.id)}">
     <div class="ctop"><span class="bdg ${it.src}">${srcName(it.src)}</span><span class="bdg">${esc(it.cls)}</span>${it.fail ? `<span class="bdg">유찰 ${it.fail}회</span>` : '<span class="bdg">신건</span>'}${rk.length ? `<span class="bdg w">주의 ${rk.length}</span>` : ''}${S.fav[it.id] ? '<span class="star">★</span>' : ''}<span class="dday ${d.soon ? 'soon' : ''}">${md(it.date)} ${d.t}</span></div>
     <div class="addr">${esc(it.addr)}</div>
-    <div class="prow"><span class="min num">${won(it.min)}</span>${it.rate ? `<span class="rate num">${it.rate}%</span>` : ''}<span class="ap num">감정가 ${won(it.ap)}</span></div>
+    <div class="prow"><span class="min num">${won(it.min)}</span>${it.rate ? `<span class="rate num">${it.rate}%</span>` : ''}${mktPrice(it) ? `<span class="mk2 ${it.min / mktPrice(it) >= .9 ? 'hi' : ''}">시세의 ${Math.round(it.min / mktPrice(it) * 100)}%</span>` : ''}<span class="ap num">감정가 ${won(it.ap)}</span></div>
   </button>`;
 }
 function carCard(it) {
@@ -308,20 +352,22 @@ async function render() {
   $('#mapv').hidden = v !== 'map'; m.hidden = v === 'map';
   document.querySelectorAll('nav.tabs button').forEach(b => { b.toggleAttribute('aria-current', b.dataset.v === v); if (b.hasAttribute('aria-current')) b.setAttribute('aria-current', 'page'); });
   document.querySelector('nav.tabs [data-v=map]').hidden = S.kind !== 're';
-  $('#region').hidden = S.kind !== 're';
+  $('#region').hidden = S.kind !== 're'; $('#gu').hidden = S.kind !== 're';
   $('#q').placeholder = S.kind === 're' ? '주소·사건번호로 찾기' : '차 이름·차량번호로 찾기';
-  $('#filt').hidden = v === 'res' || v === 'fav';
+  $('#filt').hidden = v === 'res' || v === 'fav' || v === 'alert';
   try {
     if (!S.meta) { m.innerHTML = '<div class="empty">불러오는 중…</div>'; await loadMeta(); }
     if (v === 'res') return renderRes();
     if (v === 'fav') return renderFav();
+    if (v === 'alert') return renderAlerts();
     m.innerHTML = '<div class="empty">불러오는 중…</div>';
     const items = S.kind === 're' ? await loadRe(S.region) : await loadCar();
+    if (S.kind === 're') fillGu(items);
     cur = applyFilters(items);
     if (v === 'map') return renderMap();
     const sortSel = `<select id="sort" aria-label="정렬">${[['date', '매각기일 빠른 순'], ['rate', '최저가율 낮은 순'], ['low', '최저가 낮은 순'], ['high', '최저가 높은 순'], ['fail', '유찰 많은 순']].map(o => `<option value="${o[0]}" ${S.f.sort === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     const warn = S.meta.errors?.length && !S.meta.counts?.courtFresh && S.kind === 're' ? `<div class="banner warn"><b>법원경매 자료가 오늘 업데이트되지 않았어요.</b> 마지막으로 받은 자료를 보여드려요.</div>` : '';
-    m.innerHTML = warn + `<div class="summary"><span><b class="num">${cur.length.toLocaleString()}</b>건</span>${sortSel}</div>` +
+    m.innerHTML = warn + `<div class="summary"><span><b class="num">${cur.length.toLocaleString()}</b>건 <button class="sbtn" id="savec" style="height:28px;padding:0 10px;margin-left:6px">＋ 이 조건 저장</button></span>${sortSel}</div>` +
       (cur.length ? `<div class="list">${cur.slice(0, S.shown).map(S.kind === 're' ? reCard : carCard).join('')}</div>${cur.length > S.shown ? `<button class="more" id="more">${Math.min(40, cur.length - S.shown)}건 더 보기</button>` : ''}` : `<div class="empty"><b>조건에 맞는 물건이 없어요</b>필터를 조금 넓혀 보세요</div>`) + footer();
   } catch (e) { m.innerHTML = `<div class="empty"><b>자료를 불러오지 못했어요</b>${esc(e.message)}<br>잠시 후 다시 열어 주세요</div>`; }
 }
@@ -331,6 +377,7 @@ function footer() {
 }
 $('#main').addEventListener('click', e => {
   if (e.target.id === 'more') { S.shown += 40; render(); return; }
+  if (e.target.id === 'savec') { saveCond(); return; }
   const c = e.target.closest('.card'); if (c) openDetail(c.dataset.id);
 });
 $('#main').addEventListener('change', e => { if (e.target.id === 'sort') { S.f.sort = e.target.value; S.shown = 40; render(); } });
@@ -376,7 +423,7 @@ function recHTML(it) {
   const taxR = car ? null : /아파트|빌라|주택/.test(it.cls) ? '1.1~3.5%' : '4.6%';
   return `<div class="sec" id="rec"><h3>응찰금액 추천</h3>
     <div class="tiers">${['보수적', '평균', '적극적'].map((l, i) => `<div class="tier ${i === 1 ? 'mid' : ''}"><small>${l}</small><b class="num">${wonMid(r.T[i])}</b>${it.ap ? `<span class="num">감정가의 ${Math.round(r.T[i] / it.ap * 100)}%</span>` : `<span class="num">최저가의 ${Math.round(r.T[i] / it.min * 100)}%</span>`}<span class="num mk" data-v="${r.T[i]}" style="display:block"></span></div>`).join('')}</div>
-    <div class="mkt"><label for="mk">${car ? '내가 생각하는 시세' : '내가 아는 시세'}</label><input id="mk" inputmode="numeric" placeholder="${car ? '예: 1200만' : '예: 3억 2000만'}" value="${esc(LS.get('mk:' + it.id, ''))}"></div><div id="mkw" style="font-size:12.5px;color:var(--red);font-weight:600;margin-top:6px"></div>
+    <div class="mkt"><label for="mk">${car ? '내가 생각하는 시세' : '내가 아는 시세'}</label><input id="mk" inputmode="numeric" placeholder="${car ? '예: 1200만' : '예: 3억 2000만'}" value="${esc(LS.get('mk:' + it.id, '') || (mktPrice(it) ? wonMid(mktPrice(it)) : ''))}"></div><div id="mkw" style="font-size:12.5px;color:var(--red);font-weight:600;margin-top:6px"></div>
     <div class="how"><b>이렇게 계산했어요</b><ul>
       <li>최저가에 실제 낙찰 때 붙은 웃돈 비율을 곱했어요 (${esc(r.premSrc)})</li>
       ${r.usedB ? `<li>비슷한 물건이 팔린 감정가 대비 비율도 반영했어요 (${esc(r.rsLabel)})</li>` : '<li>같은 지역·용도 낙찰 기록이 아직 적어 감정가 기준 비교는 빠졌어요. 기록은 매일 쌓여요.</li>'}
@@ -403,6 +450,7 @@ function updMk(it) {
 // ===== 상세 =====
 function openDetail(id) {
   const it = findItem(id); if (!it) return;
+  if (!S.res) { loadRes().catch(() => (S.res = { stats: {}, recent: [] })).then(() => openDetail(id)); return; } // 추천에 낙찰 통계가 필요해요
   const car = !it.addr, d = dday(it.date), rk = risks(it), fav = !!S.fav[id];
   const link = it.src === 'c' ? 'https://www.courtauction.go.kr/pgj/index.on?w2xPath=%2Fpgj%2Fui%2Fpgj100%2FPGJ151F00.xml' : 'https://www.onbid.co.kr/';
   const kv = car ? [
@@ -423,16 +471,18 @@ function openDetail(id) {
       ${it.ap ? `<div class="bar"><i style="width:${Math.min(100, it.rate || Math.round(it.min / it.ap * 100))}%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--sub)"><span>감정가의 <b style="color:var(--blue)">${it.rate || Math.round(it.min / it.ap * 100)}%</b></span><span class="num">감정가 ${won(it.ap)}</span></div>` : ''}
     </div>
     <div class="acts"><button class="btn ${fav ? 'on' : ''}" id="favb">${fav ? '★ 관심 등록됨' : '☆ 관심 등록'}</button><a class="btn pri" href="${link}" target="_blank" rel="noopener">원문 보기 ↗</a></div>
-    ${recHTML(it)}
+    ${mktHTML(it)}${recHTML(it)}${calcHTML(it)}
     <div class="sec"><h3>물건 정보</h3><dl class="kv">${kv.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === '매각기일' || k === '입찰 마감' ? v : esc(v)}</dd>`).join('')}</dl>
       <button class="btn" id="copy" style="width:100%;margin-top:12px;background:var(--fill);height:44px;font-size:14px">${it.src === 'c' ? '사건번호' : '물건번호'} 복사하기</button>
       <p class="how" style="margin-top:8px">원문 사이트에서 ${it.src === 'c' ? '사건번호' : '물건관리번호'}로 검색하면 감정평가서·현황조사서를 볼 수 있어요.</p></div>
     ${it.note ? `<div class="sec"><h3>비고</h3><div style="font-size:14px;line-height:1.6;white-space:pre-wrap">${esc(it.note)}</div>${rk.length ? `<div class="risk">${rk.map(r => `<span class="bdg w">${esc(r)}</span>`).join('')}</div><p class="how">빨간 표시는 권리분석이 꼭 필요한 단어예요. 낙찰 후 떠안는 돈이 생길 수 있어요.</p>` : ''}</div>` : ''}
     ${!car && it.lat ? `<div class="acts" style="grid-template-columns:1fr"><button class="btn" id="onmap">지도에서 보기</button></div>` : ''}`;
   $('#sheet').classList.add('show'); $('#panel').scrollTop = 0;
-  $('#favb').onclick = () => { if (S.fav[id]) delete S.fav[id]; else S.fav[id] = it; LS.set('fav', S.fav); openDetail(id); toast(S.fav[id] ? '관심 물건에 담았어요' : '관심에서 뺐어요'); };
+  $('#favb').onclick = () => { if (S.fav[id]) delete S.fav[id]; else { const { _gu, ...snap } = it; S.fav[id] = snap; askNotify(); } LS.set('fav', S.fav); openDetail(id); toast(S.fav[id] ? '관심 물건에 담았어요. 가격·기일이 바뀌면 알려드려요' : '관심에서 뺐어요'); };
+  if (S.fav[id] && S.view === 'alert') { const now = [...Object.values(S.re), S.car || []].flat().find(x => x.id === id); if (now) { const { _gu, ...snap } = now; S.fav[id] = snap; LS.set('fav', S.fav); } }
   $('#copy').onclick = () => { navigator.clipboard?.writeText(it.no).then(() => toast('복사했어요: ' + it.no), () => toast(it.no)); };
-  const mk = $('#mk'); if (mk) { mk.oninput = () => updMk(it); updMk(it); }
+  const mk = $('#mk'); if (mk) { mk.oninput = () => { updMk(it); const c = $('#c-mkt'); if (c && !c.dataset.touched) { c.value = mk.value; calcUpd(it); } }; updMk(it); }
+  document.querySelectorAll('.calc input').forEach(x => x.oninput = () => { x.dataset.touched = 1; calcUpd(it); }); calcUpd(it);
   const om = $('#onmap'); if (om) om.onclick = () => { closeSheet(); S.focus = it; setView('map'); };
   history.pushState({ sheet: 1 }, '');
 }
@@ -440,6 +490,122 @@ function closeSheet() { $('#sheet').classList.remove('show'); }
 $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) { closeSheet(); if (history.state?.sheet) history.back(); } });
 addEventListener('popstate', () => closeSheet());
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+// ===== 실거래 시세 =====
+function mktHTML(it) {
+  const m = it.mkt; if (!m) return '';
+  const p = mktPrice(it);
+  return `<div class="sec"><h3>실거래 시세</h3>
+    <div style="font-size:14px;margin-bottom:8px"><b>${esc(m.apt)}</b>${m.by ? ` · ${m.by}년` : ''}${m.area ? ` · 전용 ${m.area.toFixed(1)}㎡` : ''}</div>
+    <dl class="kv">
+      ${m.med ? `<dt>매매 중간값</dt><dd><b class="num">${won(m.med)}</b> <span style="color:var(--sub);font-size:12.5px">(최근 ${m.n}건)</span></dd>` : ''}
+      ${m.last ? `<dt>최근 거래</dt><dd class="num">${won(m.last[0])} · ${md(m.last[1])}${m.last[2] ? ` · ${m.last[2]}층` : ''}</dd>` : ''}
+      ${m.jmed ? `<dt>전세 중간값</dt><dd class="num">${won(m.jmed)} <span style="color:var(--sub);font-size:12.5px">(${m.jn}건)</span></dd>` : ''}
+      ${p ? `<dt>최저가는</dt><dd><b style="color:${it.min / p >= .9 ? 'var(--red)' : 'var(--green)'}">시세의 ${Math.round(it.min / p * 100)}%</b></dd>` : ''}
+    </dl>
+    <p class="how">${m.sure ? '' : '단지 이름이 주소와 달라 가까운 단지로 추정했어요. '}${m.area ? '같은 면적(±5%) 거래만 모았어요.' : '면적을 몰라 단지 전체 거래 기준이에요. 시세로 쓰지 않았어요.'} 국토부 실거래가(세종 앱 자료) 기준이에요.</p></div>`;
+}
+
+// ===== 수익 계산기 =====
+function acqTax(price, it) {
+  if (!it.addr) return { r: 0.07, label: '자동차 취득세 7%(승용 기준)' };
+  const house = /아파트|빌라|주택/.test(it.cls), area = it.mkt?.area || 0;
+  if (!house) return { r: 0.046, label: '취득세 등 4.6%(주택 외)' };
+  let r = price <= 6e8 ? 0.01 : price > 9e8 ? 0.03 : (price * 2 / 3e8 - 3) / 100;
+  r = r * 1.1 + (area > 85 ? 0.002 : 0);
+  return { r, label: `취득세 등 ${(r * 100).toFixed(2)}%(1주택 기준)` };
+}
+function calcHTML(it) {
+  const car = !it.addr, r = recommend(it), m = it.mkt || {};
+  const f = (id, label, v) => `<div><label for="${id}">${label}</label><input id="${id}" inputmode="numeric" value="${v ? wonMid(v) : ''}" placeholder="0"></div>`;
+  return `<div class="sec"><h3>수익 계산기</h3>
+    <div class="calc">
+      ${f('c-bid', '낙찰가', r.T[1])}${f('c-mkt', car ? '팔 때 예상가' : '시세(팔 때)', mktPrice(it) || parseWon(LS.get('mk:' + it.id, '')))}
+      ${car ? '' : f('c-jeon', '전세 놓으면', m.sure && m.area ? m.jmed : 0)}${car ? '' : f('c-myeong', '명도비', /아파트|빌라|주택|오피스텔/.test(it.cls) ? 3e6 : 0)}
+      ${f('c-fix', '수리비', 0)}${car ? '' : `<div><label for="c-loan">대출(낙찰가의 %)</label><input id="c-loan" inputmode="numeric" value="0"></div>`}
+    </div>
+    <div id="c-out" style="margin-top:12px"></div>
+    <p class="how">세금은 대략 계산이에요. 다주택·조정지역·법인이면 달라져요. 양도세·중개비는 빠졌어요.</p></div>`;
+}
+function calcUpd(it) {
+  const o = $('#c-out'); if (!o) return; const car = !it.addr;
+  const v = id => parseWon($('#' + id)?.value || '');
+  const bid = v('c-bid'); if (!bid) { o.innerHTML = ''; return; }
+  const tx = acqTax(bid, it), tax = bid * tx.r, law = car ? 3e5 : Math.max(5e5, bid * 0.004);
+  const total = bid + tax + law + v('c-myeong') + v('c-fix');
+  const loan = car ? 0 : bid * Math.min(90, +($('#c-loan')?.value || 0)) / 100;
+  const mkt = v('c-mkt'), jeon = v('c-jeon');
+  const row = (k, x, cls = '') => `<div class="crow ${cls}"><span>${k}</span><b>${won(x)}</b></div>`;
+  o.innerHTML = row(tx.label, tax) + row(car ? '이전·등록 비용(대략)' : '등기·법무비(대략)', law) + row('총 들어가는 돈', total, 'tot') +
+    (loan ? row('대출', loan) + row('내 돈 필요', total - loan, 'tot') : '') +
+    (mkt ? `<div class="crow tot"><span>시세로 팔면</span><b style="color:${mkt - total >= 0 ? 'var(--green)' : 'var(--red)'}">${mkt - total >= 0 ? '+' : '−'}${won(Math.abs(mkt - total))}</b></div>` : '') +
+    (jeon ? row('전세 끼면 실투자금', Math.max(0, total - jeon - loan)) : '');
+}
+
+// ===== 시군구 =====
+function fillGu(items) {
+  const cnt = {}; for (const it of items) { const g = guOf(it); if (g) cnt[g] = (cnt[g] || 0) + 1; }
+  const list = Object.keys(cnt).sort((a, b) => a.localeCompare(b, 'ko'));
+  if (S.gu && !cnt[S.gu]) S.gu = '';
+  const key = S.region + '|' + list.length; if ($('#gu').dataset.k === key && $('#gu').value === S.gu) return;
+  $('#gu').dataset.k = key;
+  $('#gu').innerHTML = `<option value="">전체</option>` + list.map(g => `<option value="${esc(g)}" ${g === S.gu ? 'selected' : ''}>${esc(g)} ${cnt[g]}</option>`).join('');
+}
+
+// ===== 조건 저장 · 알림 =====
+const condLabel = c => [c.kind === 're' ? [c.region, c.gu].filter(Boolean).join(' ') : '차량', c.f.src === 'c' ? '법원경매' : c.f.src === 'o' ? '공매' : '', c.f.cls.join('·'), (c.kind === 're' ? PRICE_RE : PRICE_CAR).find(p => p[0] === +c.f.price && p[0])?.[1], c.f.fail ? `유찰 ${c.f.fail}회+` : '', c.f.safe ? '위험 제외' : '', c.q && `"${c.q}"`].filter(Boolean).join(' · ');
+function saveCond() {
+  const c = { id: Date.now().toString(36), kind: S.kind, region: S.region, gu: S.gu, q: S.q, f: JSON.parse(JSON.stringify(S.f)), seen: cur.map(x => x.id) };
+  if (S.saved.some(x => condLabel(x) === condLabel(c))) { toast('이미 저장한 조건이에요'); return; }
+  S.saved.push(c); LS.set('saved', S.saved); toast('조건을 저장했어요. 새 물건이 올라오면 알려드려요'); askNotify();
+}
+function condItems(c, items) { const keep = [S.kind, S.region, S.gu, S.q, S.f]; Object.assign(S, { kind: c.kind, region: c.region, gu: c.gu, q: c.q, f: c.f }); try { return applyFilters(items); } finally { [S.kind, S.region, S.gu, S.q, S.f] = keep; } }
+async function checkAlerts() {
+  const out = [];
+  const regions = new Set([...Object.values(S.fav).filter(x => x.addr).map(x => x.sido), ...S.saved.filter(c => c.kind === 're').map(c => c.region)]);
+  for (const r of regions) { try { await loadRe(r); } catch {} }
+  if (Object.values(S.fav).some(x => !x.addr) || S.saved.some(c => c.kind === 'car')) { try { await loadCar(); } catch {} }
+  const done = S.meta?.counts?.courtFresh !== false; // 법원 자료가 오늘 안 바뀌었으면 '사라짐' 판단은 쉬어요
+  for (const old of Object.values(S.fav)) {
+    const pool = old.addr ? S.re[old.sido] : S.car; if (!pool) continue;
+    const now = pool.find(x => x.id === old.id), name = old.addr || old.name;
+    if (!now) { if (done) out.push({ id: old.id, ic: '🔔', t: dday(old.date).diff < 0 || old.date <= today ? '매각이 끝났어요(낙찰 추정)' : '목록에서 빠졌어요(취하·변경 추정)', s: name }); continue; }
+    if (now.min < old.min) out.push({ id: old.id, ic: '📉', t: `가격이 내려갔어요 ${won(old.min, 1)} → ${won(now.min, 1)}`, s: name });
+    if (now.date !== old.date && now.date && old.date) out.push({ id: old.id, ic: '📅', t: `기일이 바뀌었어요 ${md(old.date)} → ${md(now.date)}`, s: name });
+    const d = dday(now.date); if (d.diff >= 0 && d.diff <= 3) out.push({ id: old.id, ic: '⏰', t: `매각기일 ${d.t} (${md(now.date)})`, s: name });
+  }
+  for (const c of S.saved) {
+    const items = c.kind === 're' ? S.re[c.region] : S.car; if (!items) continue;
+    const seen = new Set(c.seen); c._new = condItems(c, items).filter(x => !seen.has(x.id)).length;
+  }
+  S.alerts = out;
+  const n = out.length + S.saved.reduce((a, c) => a + (c._new || 0), 0);
+  $('#bellN').textContent = n ? (n > 99 ? '99+' : n) : '';
+  const key = 'notified:' + today + ':' + n;
+  if (n && !LS.get(key) && 'Notification' in window && Notification.permission === 'granted') {
+    LS.set(key, 1);
+    navigator.serviceWorker?.ready.then(r => r.showNotification('경매모아', { body: `새 소식 ${n}건이 있어요`, icon: 'icon-192.png', tag: 'daily' })).catch(() => {});
+  }
+}
+function askNotify() { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }
+function renderAlerts() {
+  const m = $('#main');
+  const al = S.alerts.map(a => `<button class="al" data-fav="${esc(a.id)}"><span class="ic">${a.ic}</span><span><b>${esc(a.t)}</b><small>${esc(a.s)}</small></span></button>`).join('');
+  const sv = S.saved.map(c => `<div class="sv"><div class="l"><b>${esc(condLabel(c) || '전체')}</b><small>${c._new ? '' : '새 물건 없음'}</small></div>${c._new ? `<span class="new">새 ${c._new}</span>` : ''}<button class="sbtn pri" data-open="${c.id}">보기</button><button class="sbtn" data-del="${c.id}" aria-label="삭제">✕</button></div>`).join('');
+  const perm = 'Notification' in window ? Notification.permission : 'denied';
+  m.innerHTML = `<div class="sec" style="margin:0 0 10px"><h3>관심 물건 소식</h3>${al || '<p class="how">아직 소식이 없어요. 관심 등록한 물건의 가격·기일이 바뀌면 여기에 떠요.</p>'}</div>
+    <div class="sec" style="margin:0 0 10px"><h3>저장한 조건</h3>${sv || '<p class="how">물건 목록 위의 "＋ 이 조건 저장"을 누르면, 그 조건에 새 물건이 올라올 때 알려드려요.</p>'}</div>
+    ${perm === 'default' ? '<button class="more" id="perm">휴대폰 알림 켜기</button>' : ''}
+    <p class="note">자료는 하루 두 번(오전·오후 6시 17분) 바뀌어요. 앱을 열 때 새 소식을 확인하고, 알림을 켜 두면 휴대폰 알림으로도 보여드려요. 앱을 열지 않아도 오는 실시간 알림은 서버가 필요해서 아직 안 돼요.</p>`;
+}
+$('#main').addEventListener('click', async e => {
+  const a = e.target.closest('[data-fav]'); if (a) { const id = a.dataset.fav; if (findItem(id)) openDetail(id); return; }
+  const o = e.target.closest('[data-open]');
+  if (o) { const c = S.saved.find(x => x.id === o.dataset.open); Object.assign(S, { kind: c.kind, region: c.region, gu: c.gu, q: c.q, f: JSON.parse(JSON.stringify(c.f)) }); $('#q').value = c.q || ''; const items = c.kind === 're' ? await loadRe(c.region) : await loadCar(); c.seen = condItems(c, items).map(x => x.id); c._new = 0; LS.set('saved', S.saved.map(({ _new, ...x }) => x)); $('#region').value = c.region; LS.set('kind', c.kind); $('#t-re').setAttribute('aria-selected', c.kind === 're'); $('#t-car').setAttribute('aria-selected', c.kind === 'car'); renderFilters(); setView('list'); checkAlerts(); return; }
+  const d = e.target.closest('[data-del]'); if (d) { S.saved = S.saved.filter(x => x.id !== d.dataset.del); LS.set('saved', S.saved); renderAlerts(); checkAlerts(); return; }
+  if (e.target.id === 'perm') { askNotify(); setTimeout(renderAlerts, 800); }
+});
+$('#bell').onclick = () => setView('alert');
 
 // ===== 낙찰결과 =====
 async function renderRes() {
@@ -484,7 +650,7 @@ async function renderMap() {
   map.relayout();
   const pts = cur.filter(x => x.lat);
   if (S.focus) { map.setLevel(4); map.setCenter(new kakao.maps.LatLng(S.focus.lat, S.focus.lng)); S.focus = null; }
-  else if (pts.length && S.mapRegion !== S.region) { const b = new kakao.maps.LatLngBounds(); pts.slice(0, 500).forEach(p => b.extend(new kakao.maps.LatLng(p.lat, p.lng))); map.setBounds(b); S.mapRegion = S.region; }
+  else if (pts.length && S.mapRegion !== S.region + '|' + S.gu) { const b = new kakao.maps.LatLngBounds(); pts.slice(0, 500).forEach(p => b.extend(new kakao.maps.LatLng(p.lat, p.lng))); map.setBounds(b); S.mapRegion = S.region + '|' + S.gu; }
   drawPins();
 }
 function drawPins() {
@@ -503,10 +669,12 @@ function setKind(k) { S.kind = k; LS.set('kind', k); $('#t-re').setAttribute('ar
 function setView(v) { S.view = v; S.shown = 40; scrollTo(0, 0); render(); }
 $('#t-re').onclick = () => setKind('re'); $('#t-car').onclick = () => setKind('car');
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => setView(b.dataset.v));
-$('#region').onchange = e => { S.region = e.target.value; LS.set('region', S.region); S.shown = 40; render(); };
+$('#region').onchange = e => { S.region = e.target.value; S.gu = ''; LS.set('region', S.region); S.shown = 40; render(); };
+$('#gu').onchange = e => { S.gu = e.target.value; S.shown = 40; render(); };
 let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; S.shown = 40; if (S.view !== 'list' && S.view !== 'map') S.view = 'list'; render(); }, 200); };
 
 setKind(S.kind);
+setTimeout(() => { (S.meta ? Promise.resolve() : loadMeta()).then(checkAlerts).catch(() => {}); }, 1200);
 const inFrame = (() => { try { return self !== top; } catch { return true; } })();
 if (!inFrame && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

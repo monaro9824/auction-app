@@ -1,5 +1,5 @@
 // 앱 화면을 저장해 두었다가 인터넷이 약할 때도 빠르게 열어 줘요 (경매 자료는 GitHub에서 받아요)
-const CACHE = 'auction-v1';
+const CACHE = 'auction-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

@@ -232,6 +232,57 @@ async function geocode(items, cache) {
   log(`좌표 변환 성공 ${ok}건`);
 }
 
+
+// ---------- 4-1) 아파트 실거래 시세 붙이기 (세종 앱 데이터: 세종·대전·청주·서울)
+const MKT_BASE = process.env.MKT_BASE || 'https://raw.githubusercontent.com/monaro9824/sejong-apt/data/data/';
+const MKT_CODES = ['36110', '30110', '30140', '30170', '30200', '30230', '43111', '43112', '43113', '43114', '11110', '11140', '11170', '11200', '11215', '11230', '11260', '11290', '11305', '11320', '11350', '11380', '11410', '11440', '11470', '11500', '11530', '11545', '11560', '11590', '11620', '11650', '11680', '11710', '11740'];
+const normName = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/e-?편한/g, '이편한').replace(/아파트|apt|단지|\s|제|[,·-]/g, '').trim();
+function distM(a, b, c, d) { const R = 6371e3, r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r; return Math.hypot(x, y) * R; }
+function med(a) { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+async function attachMarket(items) {
+  const targets = items.filter(it => (it.cls === '아파트' || /아파트/.test(it.use)) && it.lat && ['세종', '대전', '충북', '서울'].includes(it.sido));
+  if (!targets.length) return;
+  let geo; try { geo = await (await fetch(MKT_BASE + 'geo.json', { signal: AbortSignal.timeout(60000) })).json(); } catch (e) { errors.push('실거래 위치 자료를 못 받았어요'); return; }
+  const cxs = []; // {name, lat, lng, t:[[area, price, ymd, floor]], r:[[area, deposit, ymd]]}
+  for (const code of MKT_CODES) {
+    let d; try { d = await (await fetch(MKT_BASE + code + '.json', { signal: AbortSignal.timeout(60000) })).json(); } catch { continue; }
+    const base = cxs.length;
+    d.cx.forEach(c => { const g = geo[`${code}|${c[0]}`]; cxs.push({ name: c[1], umd: c[2], by: c[3], lng: g ? g[0] : 0, lat: g ? g[1] : 0, t: [], r: [] }); });
+    for (const [ym, v] of Object.entries(d.m || {})) {
+      for (const x of v.t || []) cxs[base + x[0]]?.t.push([x[1], x[2] * 1e4, `${ym.slice(0, 4)}-${ym.slice(4)}-${String(x[3]).padStart(2, '0')}`, x[4]]);
+      for (const x of v.r || []) if (!x[3]) cxs[base + x[0]]?.r.push([x[1], x[2] * 1e4, `${ym.slice(0, 4)}-${ym.slice(4)}-${String(x[4]).padStart(2, '0')}`]);
+    }
+  }
+  const grid = new Map(), key = (la, ln) => `${Math.round(la * 200)}|${Math.round(ln * 200)}`;
+  cxs.forEach((c, i) => { if (c.lat) { const k = key(c.lat, c.lng); (grid.get(k) || grid.set(k, []).get(k)).push(i); } });
+  const since = m => { const d = kstNow(); d.setUTCMonth(d.getUTCMonth() - m); return d.toISOString().slice(0, 10); };
+  let hit = 0;
+  for (const it of targets) {
+    const want = normName((it.addr.match(/\(([^)]*)\)\s*$/) || [])[1] || '').split(',').pop();
+    const full = normName(it.addr.replace(/\(([^)]*)\)/g, ' $1 ').replace(/\d+동\s*\d+층.*$/, ''));
+    let best = null, bestScore = 1e9;
+    const gla = Math.round(it.lat * 200), gln = Math.round(it.lng * 200);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const i of grid.get(`${gla + a}|${gln + b}`) || []) {
+      const c = cxs[i], dm = distM(it.lat, it.lng, c.lat, c.lng), n = normName(c.name);
+      const nameOk = n.length >= 2 && ((want && (want.includes(n) || n.includes(want))) || full.includes(n));
+      const sc = nameOk ? dm * 0.2 : dm;
+      if ((nameOk ? dm < 800 : dm < 50) && sc < bestScore) { bestScore = sc; best = { c, dm, nameOk }; }
+    }
+    if (!best) continue;
+    const c = best.c;
+    const areas = String(it.area || '').match(/(\d+(?:\.\d+)?)\s*㎡/g)?.map(x => parseFloat(x)) || [];
+    const area = areas.find(a => a >= 15 && a <= 250) || 0;
+    const near = a => area ? Math.abs(a - area) <= Math.max(3, area * 0.05) : true;
+    let t = c.t.filter(x => near(x[0]) && x[2] >= since(6)); if (t.length < 2) t = c.t.filter(x => near(x[0]) && x[2] >= since(12));
+    let r = c.r.filter(x => near(x[0]) && x[2] >= since(6)); if (r.length < 2) r = c.r.filter(x => near(x[0]) && x[2] >= since(12));
+    const last = [...c.t.filter(x => near(x[0]))].sort((x, y) => y[2].localeCompare(x[2]))[0];
+    if (!t.length && !last) continue;
+    it.mkt = { apt: c.name, by: c.by, dm: Math.round(best.dm), sure: !!best.nameOk, area, n: t.length, med: Math.round(med(t.map(x => x[1]))), last: last ? [last[1], last[2], last[3]] : null, jn: r.length, jmed: Math.round(med(r.map(x => x[1]))) };
+    hit++;
+  }
+  log(`실거래 시세 연결 ${hit}/${targets.length}건`);
+}
+
 // ---------- 5) 통계 (응찰금액 추천용)
 function q(arr, p) { const a = [...arr].sort((x, y) => x - y); if (!a.length) return 0; const i = (a.length - 1) * p, lo = Math.floor(i); return +(a[lo] + (a[Math.min(lo + 1, a.length - 1)] - a[lo]) * (i - lo)).toFixed(4); }
 function buildStats(obs) {
@@ -268,6 +319,7 @@ const obReAll = onbid.re.length ? onbid.re : prevObRe, cars = onbid.car.length ?
 const re = [...courtItems, ...obReAll];
 await geocode(re, geo);
 for (const it of re) { const g = geo[cleanAddr(it.addr)]; if (g) [it.lat, it.lng] = g; }
+try { await attachMarket(re); } catch (e) { errors.push('실거래 연결: ' + e.message); }
 
 // 낙찰 기록: 공매 결과는 번호+날짜로 중복 제거, 1년 지난 기록은 정리
 const yearAgo = new Date(kstNow().getTime() - 365 * 864e5).toISOString().slice(0, 10);
