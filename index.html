@@ -189,6 +189,15 @@ details.card summary::-webkit-details-marker{display:none}
 .vbox.go{border-color:var(--green)}.vbox.chk{border-color:var(--gold)}.vbox.no{border-color:var(--red)}
 .vbox h3{font-size:17px;margin-bottom:6px}
 .vbox ul{margin:0;padding-left:0;list-style:none;font-size:13.5px;line-height:1.6}
+.bdg.rkc{background:#fff4e0;color:#b36b00;border:1.5px solid #ff9f0a}
+.bdg.rkc.hi{background:var(--red2);color:var(--red);border-color:var(--red)}
+.sec.rk{border:2px dashed var(--red)}
+.rki{border-top:1px solid var(--line);padding:10px 0}
+.rki summary{cursor:pointer;font-size:14.5px;list-style:none}
+.rki summary::-webkit-details-marker{display:none}
+.rki summary span{font-size:12px;color:var(--sub);margin-left:4px}
+.rki p{font-size:13.5px;line-height:1.6;margin:6px 0}
+.rki ul{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--sub)}
 .toast{position:fixed;left:50%;bottom:calc(80px + var(--sb));transform:translateX(-50%);background:#191f28;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 </style>
@@ -228,7 +237,7 @@ const KAKAO_KEY = 'b22ee83e593e0a77bdf0c9e3fc243cbc'; // 카카오 JavaScript �
 const DATA_BASES = [`https://raw.githubusercontent.com/${REPO}/data/data/`, 'data/'];
 const SIDO_ORDER = ['세종','대전','충북','충남','서울','경기','인천','강원','부산','대구','광주','울산','경북','경남','전북','전남','제주'];
 const CLS = ['아파트','빌라','주택','오피스텔','상가·건물','토지','기타'];
-const RISK = ['유치권','법정지상권','분묘기지권','선순위','대항력','지분','위반건축물','토지별도등기','대지권미등기','대지권 없음','재매각','특별매각조건','농지취득자격','맹지','전세권','가처분','공유자우선매수','건물만','토지만','예고등기','제시외'];
+const RISK = ['유치권','법정지상권','분묘기지권','선순위','대항력','지분','위반건축물','토지별도등기','대지권미등기','대지권 없음','재매각','특별매각조건','농지취득자격','맹지','전세권','가처분','공유자우선매수','건물만','토지만','예고등기','가등기','제시외'];
 
 // ===== 상태 =====
 const $ = s => document.querySelector(s);
@@ -270,28 +279,58 @@ function guOf(it) {
 // 실거래 시세: 단지 이름까지 맞고 면적을 아는 경우에만 '시세'로 써요
 const mktPrice = it => { const m = it.mkt; return m && m.sure && m.area ? (m.med || m.last?.[0] || 0) : 0; };
 const srcName = s => s === 'c' ? '법원경매' : '공매';
-const risks = it => RISK.filter(r => (it.note || '').includes(r) || (it.area || '').includes(r));
+// '유치권 없음'·'대항력 없는'처럼 부정하는 말이 바로 뒤에 오면 빼요
+const risks = it => { const t = `${it.note || ''} ${it.area || ''}`; return RISK.filter(r => { let i = t.indexOf(r); while (i >= 0) { if (!/^\s*(없|미성립|불성립|해당\s*없)/.test(t.slice(i + r.length, i + r.length + 6))) return true; i = t.indexOf(r, i + 1); } return false; }); };
 // 초보 기준으로 낙찰 후 돈을 떠안거나 소유권이 불완전해질 수 있는 단어
-const HARD = ['유치권', '법정지상권', '분묘기지권', '선순위', '대항력', '지분', '대지권미등기', '대지권 없음', '토지별도등기', '위반건축물', '건물만', '토지만', '맹지', '예고등기', '가처분'];
+// 권리 위험 설명: 무엇이 위험한지(risk), 어떻게 확인·해결하는지(fix). lv 2=높음, 1=확인 필요
+const RISK_INFO = {
+  유치권: { lv: 2, risk: '공사대금 등을 못 받은 사람이 건물을 차지한 채 돈을 요구할 수 있어요. 낙찰자가 그 돈을 대신 물어줄 수도 있고, 대출이 거의 안 나와요.', fix: ['매각물건명세서·현황조사서에서 신고 금액과 실제 점유 여부 확인', '경매 시작(압류) 뒤에 점유를 시작했다면 낙찰자에게 주장할 수 없어요', '허위 유치권이 많아요 — 공사 계약서·점유 증거가 약하면 유치권부존재확인 소송으로 다툴 수 있어요', '신고 금액 전체를 떠안는다고 보고 응찰가에서 빼서 계산'] },
+  법정지상권: { lv: 2, risk: '땅과 건물 주인이 달라질 때, 건물 주인이 그 땅을 계속 쓸 권리가 생길 수 있어요. 땅을 사도 마음대로 못 써요.', fix: ['저당권이 설정될 때 땅과 건물 주인이 같았는지 등기부로 확인', '성립하면 건물 주인에게 땅 사용료(지료)를 청구할 수 있어요', '성립하지 않으면 건물 철거·인도 소송 가능 — 기간·비용 감안'] },
+  분묘기지권: { lv: 2, risk: '땅에 묘가 있으면 묘 주인이 그 자리를 계속 쓸 권리가 있을 수 있어요. 개발·건축이 막혀요.', fix: ['현장에서 묘의 개수·위치 확인(위성사진·임장)', '연고자와 이장(개장) 협의 — 비용을 미리 계산', '2021년 판례 이후 지료 청구가 가능해졌어요'] },
+  선순위: { lv: 2, risk: '말소기준권리보다 앞선 권리(임차인·가처분·전세권 등)는 낙찰돼도 사라지지 않고 낙찰자가 떠안아요.', fix: ['등기부등본·매각물건명세서에서 말소기준권리(최초 근저당·압류 등) 날짜 확인', '그보다 앞선 권리의 금액을 응찰가에서 빼서 계산', '내용이 복잡하면 법무사·경매 전문가 상담'] },
+  대항력: { lv: 2, risk: '임차인이 보증금을 다 돌려받을 때까지 집을 비우지 않아도 돼요. 배당에서 못 받은 보증금은 낙찰자가 물어줘야 해요.', fix: ['임차인 전입일이 말소기준권리보다 빠른지 확인', '배당요구를 했는지, 확정일자가 있는지 확인 — 전액 배당되면 부담 없어요', '배당받지 못할 보증금을 계산해 응찰가에서 빼기'] },
+  지분: { lv: 2, risk: '물건 전체가 아니라 일부 지분만 사요. 혼자 쓰거나 팔기 어렵고 대출이 거의 안 나와요. 다른 공유자가 같은 값에 먼저 사 갈 수도 있어요.', fix: ['다른 공유자가 누구인지, 몇 명인지 확인', '공유자에게 팔거나 나머지를 사는 협의 계획 세우기', '안 되면 공유물분할청구 소송(몇 달~1년 이상) — 출구 전략이 있을 때만 응찰'] },
+  대지권미등기: { lv: 2, risk: '아파트·빌라인데 땅 지분(대지권)이 등기돼 있지 않아요. 나중에 땅값을 따로 내거나 분쟁이 생길 수 있어요.', fix: ['감정평가서에 대지권 가격이 포함됐는지 확인 — 포함이면 낙찰 후 등기 가능한 경우가 많아요', '신축·재개발 단지는 절차 지연일 수 있어요 — 관리사무소·조합에 확인', '포함 안 됐으면 땅 주인을 확인하고 피하는 게 안전해요'] },
+  '대지권 없음': { lv: 2, risk: '건물만 있고 땅 지분이 없어요. 땅 주인에게 사용료를 내거나 철거 요구를 받을 수 있어요.', fix: ['땅 주인이 누구인지, 지료 분쟁이 있는지 확인', '감정가가 건물값만인지 확인', '초보자는 피하는 게 안전해요'] },
+  토지별도등기: { lv: 1, risk: '건물과 별개로 땅에만 근저당 등 다른 권리가 걸려 있어요. 낙찰자가 떠안는지 확인해야 해요.', fix: ['매각물건명세서에 "인수" 또는 "말소" 중 어떻게 적혀 있는지 확인', '토지 등기부등본 열람'] },
+  위반건축물: { lv: 1, risk: '불법 증축·용도변경이 있어요. 원상복구 전까지 이행강제금이 매년 나오고 대출이 줄 수 있어요.', fix: ['건축물대장에서 위반 내용 확인', '원상복구 비용이나 이행강제금(연 단위)을 수익 계산기 수리비에 넣기', '구청 건축과에 양성화 가능 여부 문의'] },
+  건물만: { lv: 2, risk: '땅은 빼고 건물만 팔아요. 땅 주인에게 사용료를 내거나 철거 요구를 받을 수 있어요.', fix: ['법정지상권이 성립하는지 확인', '땅 주인과 관계·지료 분쟁 여부 확인', '초보자는 피하는 게 안전해요'] },
+  토지만: { lv: 2, risk: '건물은 빼고 땅만 팔아요. 위에 있는 건물 때문에 땅을 마음대로 못 쓸 수 있어요.', fix: ['건물 주인에게 법정지상권이 있는지 확인', '없으면 철거 소송·지료 청구 가능 — 기간·비용 감안'] },
+  맹지: { lv: 2, risk: '도로에 붙어 있지 않은 땅이에요. 건축 허가가 안 나고 되팔기도 어려워요.', fix: ['지적도·현장에서 진입로 확인', '옆 땅을 사거나 통행 동의를 받는 비용 알아보기', '주위토지통행권 소송도 가능하지만 길이 좁게 인정되는 경우가 많아요'] },
+  예고등기: { lv: 2, risk: '소유권을 다투는 소송이 걸려 있어요. 소송 결과에 따라 소유권을 잃을 수 있어요.', fix: ['어떤 소송인지, 결과가 나왔는지 법원에 확인', '결과가 확정되기 전에는 피하는 게 안전해요'] },
+  가처분: { lv: 2, risk: '처분금지가처분 등이 걸려 있어요. 말소기준보다 앞서면 낙찰 후에도 남아 소유권을 잃을 수 있어요.', fix: ['가처분 날짜가 말소기준권리보다 빠른지 확인', '무엇을 지키려는 가처분인지(피보전권리) 확인'] },
+  전세권: { lv: 1, risk: '전세권이 말소기준보다 앞서고 배당요구를 안 했다면 낙찰자가 전세금을 떠안아요.', fix: ['전세권 설정일과 배당요구 여부 확인', '떠안을 금액을 응찰가에서 빼기'] },
+  재매각: { lv: 1, risk: '앞 낙찰자가 잔금을 못 냈어요. 숨은 문제(권리·하자·시세 착오)가 있을 수 있고 보증금이 보통 20%예요.', fix: ['앞 낙찰가와 지금 최저가 비교 — 왜 포기했을지 추정', '권리관계를 더 꼼꼼히 확인', '보증금 20% 준비'] },
+  특별매각조건: { lv: 1, risk: '보증금 20%, 농지취득자격증명 제출 등 특별한 조건이 붙어 있어요.', fix: ['비고·매각물건명세서에서 조건 내용 확인', '보증금 금액 다시 계산'] },
+  농지취득자격: { lv: 1, risk: '농지는 농지취득자격증명이 있어야 해요. 기한 안에 못 내면 입찰보증금을 잃을 수 있어요.', fix: ['응찰 전에 읍·면사무소에 발급 가능 여부 문의', '매각결정기일 전까지 제출해야 해요'] },
+  공유자우선매수: { lv: 1, risk: '다른 공유자가 낙찰가와 같은 값에 먼저 사 갈 수 있어요. 낙찰돼도 뺏길 수 있어요.', fix: ['시간과 보증금이 묶일 수 있다는 점 감안', '공유자 매수 의사를 미리 알아보기'] },
+  가등기: { lv: 2, risk: '선순위 소유권이전청구권 가등기는 낙찰 후 소유권을 잃을 수 있어요.', fix: ['담보가등기인지 소유권 이전용인지 확인', '말소기준권리보다 앞서면 피하는 게 안전해요'] },
+  제시외: { lv: 1, risk: '등기 안 된 부속 건물(창고·옥탑 등)이 있어요. 매각에 포함되는지에 따라 소유권 분쟁이 생길 수 있어요.', fix: ['감정평가서에 제시외 건물이 포함됐는지 확인', '포함 안 됐으면 철거·소유자 문제 확인'] },
+};
+const riskList = it => it.addr ? risks(it).map(w => ({ w, ...(RISK_INFO[w] || { lv: 1, risk: '권리분석이 필요한 단어예요.', fix: ['매각물건명세서·등기부등본 확인'] }) })) : [];
+function riskHTML(it) {
+  const rl = riskList(it); if (!rl.length) return '';
+  const hi = rl.filter(r => r.lv === 2).length;
+  return `<div class="sec rk"><h3>⚠️ 권리 위험 ${rl.length}건 <span class="bdg" style="background:${hi ? 'var(--red)' : 'var(--gold)'};color:#fff">${hi ? '위험 높음 ' + hi : '확인 필요'}</span></h3>
+    ${rl.map(r => `<details class="rki" ${rl.length <= 2 ? 'open' : ''}><summary><b style="color:${r.lv === 2 ? 'var(--red)' : '#c77700'}">${esc(r.w)}</b> <span>${r.lv === 2 ? '위험 높음' : '확인 필요'}</span></summary><p>${esc(r.risk)}</p><b style="font-size:13px">확인·해결 방법</b><ul>${r.fix.map(f => `<li>${esc(f)}</li>`).join('')}</ul></details>`).join('')}
+    <p class="how">법원 비고에 나온 단어로 찾은 거라 실제 권리관계는 등기부등본·매각물건명세서로 꼭 확인하세요. 추천·비추천 판단에는 넣지 않았어요.</p></div>`;
+}
 // 참가 판단: 추천(go) · 검토(chk) · 비추천(no) — 이유를 같이 돌려줘요
 function verdict(it, past) {
   if (it._v && it._vk === S.resKey) return it._v;
   const why = [], car = !it.addr, d = dday(it.date);
   let v = 'chk';
-  const hard = car ? [] : risks(it).filter(r => HARD.includes(r)), soft = car ? [] : risks(it).filter(r => !HARD.includes(r));
   const mkt = mktPrice(it) || parseWon(LS.get('mk:' + it.id, ''));
   const r = S.res ? recommend(it) : null, mid = r ? r.T[1] : it.min * 1.1;
   const mb = mkt ? maxBid(it, mkt) : 0;
   if (!past && d.diff != null && d.diff < 0) { v = 'end'; why.push('매각기일이 지났어요'); }
-  else if (hard.length) { v = 'no'; why.push(`✗ 권리 위험: ${hard.slice(0, 3).join('·')}`); }
   else if (mkt && it.min >= mkt * 0.95) { v = 'no'; why.push(`✗ 최저가가 이미 시세의 ${Math.round(it.min / mkt * 100)}%`); }
   else if (mkt && mb < it.min) { v = 'no'; why.push(`✗ 이익 ${LS.get('goal', 10)}%를 남길 수 있는 가격(${won(mb, 1)})보다 최저가가 높아요`); }
-  else if (mkt && mid <= mb) { v = soft.length ? 'chk' : 'go'; why.push(`✓ 평균 응찰가 ${won(mid, 1)}로도 이익 ${LS.get('goal', 10)}% 이상 (최대 ${won(mb, 1)})`); }
+  else if (mkt && mid <= mb) { v = 'go'; why.push(`✓ 평균 응찰가 ${won(mid, 1)}로도 이익 ${LS.get('goal', 10)}% 이상 (최대 ${won(mb, 1)})`); }
   else if (mkt) { v = 'chk'; why.push(`△ 평균 응찰가가 최대 응찰가(${won(mb, 1)})를 넘어요 — 보수적으로만`); }
-  else if (!car && /아파트|빌라|주택|오피스텔/.test(it.cls) && it.ap && mid <= it.ap * 0.75) { v = soft.length ? 'chk' : 'go'; why.push(`✓ 평균 응찰가가 감정가의 ${Math.round(mid / it.ap * 100)}% (시세 자료 없음, 감정가 기준)`); }
-  else if (!car && !/아파트|빌라|주택|오피스텔/.test(it.cls)) { why.push(`△ ${it.cls}은 가치 판단이 어려워 직접 확인이 필요해요`); }
+  else if (!car && /아파트|빌라|주택|오피스텔/.test(it.cls) && it.ap && mid <= it.ap * 0.75) { v = 'go'; why.push(`✓ 평균 응찰가가 감정가의 ${Math.round(mid / it.ap * 100)}% (시세 자료 없음, 감정가 기준)`); }
+  else if (!car && !/아파트|빌라|주택|오피스텔/.test(it.cls)) { why.push(`△ ${it.cls}${(c => (c.charCodeAt(0) - 0xac00) % 28 ? '은' : '는')(it.cls.slice(-1))} 가치 판단이 어려워 직접 확인이 필요해요`); }
   else why.push(car ? '△ 시세를 입력하면 판단해 드려요' : '△ 시세 자료가 없고 감정가 대비 할인이 크지 않아요');
-  if (v !== 'end' && soft.length) { const w = `△ 확인 필요: ${soft.slice(0, 3).join('·')}`; v === 'chk' ? why.unshift(w) : why.push(w); }
   if (v === 'go' && r && r.conf === '낮음') { v = 'chk'; why.unshift('△ 비슷한 낙찰 기록이 적어 신뢰도가 낮아요'); }
   if (v !== 'end' && r?.bt && v !== 'no') why.push(`이길 확률(검증): 평균 ${r.bt.hit[1]}% · 적극적 ${r.bt.hit[2]}%`);
   it._vk = S.resKey;
@@ -331,7 +370,7 @@ function renderFilters() {
   if (re) {
     h += chip('src', 'all', '전체') + chip('src', 'c', '법원경매') + chip('src', 'o', '공매') + '<span class="sep"></span>';
     h += CLS.map(c => chip('cls', c, c)).join('') + '<span class="sep"></span>';
-    h += sel('price', PRICE_RE) + chip('safe', S.f.safe ? 0 : 1, '위험 빼고').replace('aria-pressed="false"', `aria-pressed="${!!S.f.safe}"`);
+    h += sel('price', PRICE_RE) + chip('safe', S.f.safe ? 0 : 1, '권리위험 빼고').replace('aria-pressed="false"', `aria-pressed="${!!S.f.safe}"`);
   } else {
     h += sel('price', PRICE_CAR) + sel('yr', [[0, '연식 전체'], [5, '5년 이내'], [10, '10년 이내'], [15, '15년 이내']]) + sel('fuel', [['', '연료 전체'], ['가솔린', '가솔린'], ['디젤', '디젤'], ['LPG', 'LPG'], ['하이브리드', '하이브리드'], ['전기', '전기']]);
   }
@@ -380,7 +419,7 @@ function applyFilters(items) {
 function reCard(it) {
   const d = dday(it.date), rk = risks(it);
   return `<button class="card ${vCls(verdict(it).v)}" data-id="${esc(it.id)}">
-    <div class="ctop"><span class="bdg ${it.src}">${srcName(it.src)}</span><span class="bdg">${esc(it.cls)}</span>${it.fail ? `<span class="bdg">유찰 ${it.fail}회</span>` : '<span class="bdg">신건</span>'}${rk.length ? `<span class="bdg w">주의 ${rk.length}</span>` : ''}${S.fav[it.id] ? '<span class="star">★</span>' : ''}<span class="dday ${d.soon ? 'soon' : ''}">${md(it.date)} ${d.t}</span></div>
+    <div class="ctop"><span class="bdg ${it.src}">${srcName(it.src)}</span><span class="bdg">${esc(it.cls)}</span>${it.fail ? `<span class="bdg">유찰 ${it.fail}회</span>` : '<span class="bdg">신건</span>'}${rk.length ? `<span class="bdg rkc ${riskList(it).some(r => r.lv === 2) ? 'hi' : ''}">⚠ 권리위험 ${rk.length}</span>` : ''}${S.fav[it.id] ? '<span class="star">★</span>' : ''}<span class="dday ${d.soon ? 'soon' : ''}">${md(it.date)} ${d.t}</span></div>
     <div class="addr">${esc(it.addr)}</div>
     <div class="prow"><span class="min num">${won(it.min)}</span>${it.rate ? `<span class="rate num">${it.rate}%</span>` : ''}${mktPrice(it) ? `<span class="mk2 ${it.min / mktPrice(it) >= .9 ? 'hi' : ''}">시세의 ${Math.round(it.min / mktPrice(it) * 100)}%</span>` : ''}<span class="ap num">감정가 ${won(it.ap)}</span></div>
     ${vLine(it)}
@@ -552,12 +591,13 @@ function openDetail(id) {
       ${it.ap ? `<div class="bar"><i style="width:${Math.min(100, it.rate || Math.round(it.min / it.ap * 100))}%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--sub)"><span>감정가의 <b style="color:var(--blue)">${it.rate || Math.round(it.min / it.ap * 100)}%</b></span><span class="num">감정가 ${won(it.ap)}</span></div>` : ''}
     </div>
     ${vBox(it)}
+    ${riskHTML(it)}
     <div class="acts"><button class="btn ${fav ? 'on' : ''}" id="favb">${fav ? '★ 관심 등록됨' : '☆ 관심 등록'}</button><a class="btn pri" href="${link}" target="_blank" rel="noopener">원문 보기 ↗</a></div>
     ${mktHTML(it)}${recHTML(it)}${calcHTML(it)}
     <div class="sec"><h3>물건 정보</h3><dl class="kv">${kv.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === '매각기일' || k === '입찰 마감' ? v : esc(v)}</dd>`).join('')}</dl>
       <button class="btn" id="copy" style="width:100%;margin-top:12px;background:var(--fill);height:44px;font-size:14px">${it.src === 'c' ? '사건번호' : '물건번호'} 복사하기</button>
       <p class="how" style="margin-top:8px">원문 사이트에서 ${it.src === 'c' ? '사건번호' : '물건관리번호'}로 검색하면 감정평가서·현황조사서를 볼 수 있어요.</p></div>
-    ${it.note ? `<div class="sec"><h3>비고</h3><div style="font-size:14px;line-height:1.6;white-space:pre-wrap">${esc(it.note)}</div>${rk.length ? `<div class="risk">${rk.map(r => `<span class="bdg w">${esc(r)}</span>`).join('')}</div><p class="how">빨간 표시는 권리분석이 꼭 필요한 단어예요. 낙찰 후 떠안는 돈이 생길 수 있어요.</p>` : ''}</div>` : ''}
+    ${it.note ? `<div class="sec"><h3>비고</h3><div style="font-size:14px;line-height:1.6;white-space:pre-wrap">${esc(it.note)}</div></div>` : ''}
     ${!car && it.lat ? `<div class="acts" style="grid-template-columns:1fr"><button class="btn" id="onmap">지도에서 보기</button></div>` : ''}`;
   $('#sheet').classList.add('show'); $('#panel').scrollTop = 0;
   $('#favb').onclick = () => { if (S.fav[id]) delete S.fav[id]; else { const { _gu, ...snap } = it; S.fav[id] = snap; askNotify(); } LS.set('fav', S.fav); openDetail(id); toast(S.fav[id] ? '관심 물건에 담았어요. 가격·기일이 바뀌면 알려드려요' : '관심에서 뺐어요'); };
@@ -753,7 +793,6 @@ function simulate(list) {
       else { ok = 'bad'; msg = `추천했지만 실제 낙찰가가 적극적 금액보다 ${gap}% 높았어요`; }
     } else if (x.v === 'no') {
       if (r.mp && r.win >= r.mp * 0.9) { ok = 'good'; msg = `피한 게 맞았어요 — 시세의 ${Math.round(r.win / r.mp * 100)}%에 낙찰됐어요`; }
-      else if (/권리 위험/.test(x.why[0])) { ok = 'good'; msg = `권리 위험으로 피했어요 — 낙찰자가 떠안은 부담은 알 수 없어요`; }
       else if (r.mp) { ok = 'bad'; msg = `피했지만 시세의 ${Math.round(r.win / r.mp * 100)}%에 낙찰 — 기회였을 수 있어요`; }
       else { ok = 'mid'; msg = '피했어요 (시세 자료가 없어 맞았는지 판단 불가)'; }
     } else {
