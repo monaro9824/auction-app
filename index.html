@@ -174,6 +174,16 @@ table.st td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right
 .sv .new{font-size:12px;font-weight:800;color:#fff;background:var(--red);border-radius:8px;padding:2px 7px}
 .sbtn{border:0;background:var(--fill);border-radius:10px;height:34px;padding:0 12px;font-size:13px;font-weight:700;color:var(--ink)}
 .sbtn.pri{background:var(--blue);color:#fff}
+.card.v-go{box-shadow:0 0 0 3px var(--green) inset}
+.card.v-chk{box-shadow:0 0 0 3px var(--gold) inset}
+.card.v-no{box-shadow:0 0 0 3px var(--red) inset}
+.vt{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:var(--sub);line-height:1.35}
+.vt b{flex:none;font-size:12px;font-weight:800;color:#fff;border-radius:6px;padding:2px 7px}
+.vt.go b{background:var(--green)}.vt.chk b{background:var(--gold)}.vt.no b{background:var(--red)}
+.vbox{border-radius:18px;margin:0 12px 10px;padding:14px 16px;background:var(--card);border:3px solid}
+.vbox.go{border-color:var(--green)}.vbox.chk{border-color:var(--gold)}.vbox.no{border-color:var(--red)}
+.vbox h3{font-size:17px;margin-bottom:6px}
+.vbox ul{margin:0;padding-left:0;list-style:none;font-size:13.5px;line-height:1.6}
 .toast{position:fixed;left:50%;bottom:calc(80px + var(--sb));transform:translateX(-50%);background:#191f28;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 </style>
@@ -220,7 +230,7 @@ const $ = s => document.querySelector(s);
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const S = {
   kind: LS.get('kind', 're'), view: 'list', region: LS.get('region', ''), gu: '', q: '', shown: 40,
-  f: { src: 'all', cls: [], fail: 0, price: 0, due: 0, sort: 'date', yr: 0, fuel: '', safe: 0 },
+  f: { src: 'all', cls: [], fail: 0, price: 0, due: 0, sort: 'date', yr: 0, fuel: '', safe: 0, vd: '' },
   saved: LS.get('saved', []), alerts: [],
   meta: null, base: null, re: {}, car: null, res: null, fav: LS.get('fav', {}),
 };
@@ -256,6 +266,35 @@ function guOf(it) {
 const mktPrice = it => { const m = it.mkt; return m && m.sure && m.area ? (m.med || m.last?.[0] || 0) : 0; };
 const srcName = s => s === 'c' ? '법원경매' : '공매';
 const risks = it => RISK.filter(r => (it.note || '').includes(r) || (it.area || '').includes(r));
+// 초보 기준으로 낙찰 후 돈을 떠안거나 소유권이 불완전해질 수 있는 단어
+const HARD = ['유치권', '법정지상권', '분묘기지권', '선순위', '대항력', '지분', '대지권미등기', '대지권 없음', '토지별도등기', '위반건축물', '건물만', '토지만', '맹지', '예고등기', '가처분'];
+// 참가 판단: 추천(go) · 검토(chk) · 비추천(no) — 이유를 같이 돌려줘요
+function verdict(it) {
+  if (it._v && it._vk === S.resKey) return it._v;
+  const why = [], car = !it.addr, d = dday(it.date);
+  let v = 'chk';
+  const hard = car ? [] : risks(it).filter(r => HARD.includes(r)), soft = car ? [] : risks(it).filter(r => !HARD.includes(r));
+  const mkt = mktPrice(it) || parseWon(LS.get('mk:' + it.id, ''));
+  const r = S.res ? recommend(it) : null, mid = r ? r.T[1] : it.min * 1.1;
+  const mb = mkt ? maxBid(it, mkt) : 0;
+  if (d.diff != null && d.diff < 0) { v = 'end'; why.push('매각기일이 지났어요'); }
+  else if (hard.length) { v = 'no'; why.push(`✗ 권리 위험: ${hard.slice(0, 3).join('·')}`); }
+  else if (mkt && it.min >= mkt * 0.95) { v = 'no'; why.push(`✗ 최저가가 이미 시세의 ${Math.round(it.min / mkt * 100)}%`); }
+  else if (mkt && mb < it.min) { v = 'no'; why.push(`✗ 이익 ${LS.get('goal', 10)}%를 남길 수 있는 가격(${won(mb, 1)})보다 최저가가 높아요`); }
+  else if (mkt && mid <= mb) { v = soft.length ? 'chk' : 'go'; why.push(`✓ 평균 응찰가 ${won(mid, 1)}로도 이익 ${LS.get('goal', 10)}% 이상 (최대 ${won(mb, 1)})`); }
+  else if (mkt) { v = 'chk'; why.push(`△ 평균 응찰가가 최대 응찰가(${won(mb, 1)})를 넘어요 — 보수적으로만`); }
+  else if (!car && /아파트|빌라|주택|오피스텔/.test(it.cls) && it.ap && mid <= it.ap * 0.75) { v = soft.length ? 'chk' : 'go'; why.push(`✓ 평균 응찰가가 감정가의 ${Math.round(mid / it.ap * 100)}% (시세 자료 없음, 감정가 기준)`); }
+  else if (!car && !/아파트|빌라|주택|오피스텔/.test(it.cls)) { why.push(`△ ${it.cls}은 가치 판단이 어려워 직접 확인이 필요해요`); }
+  else why.push(car ? '△ 시세를 입력하면 판단해 드려요' : '△ 시세 자료가 없고 감정가 대비 할인이 크지 않아요');
+  if (v !== 'end' && soft.length) { const w = `△ 확인 필요: ${soft.slice(0, 3).join('·')}`; v === 'chk' ? why.unshift(w) : why.push(w); }
+  if (v === 'go' && r && r.conf === '낮음') { v = 'chk'; why.unshift('△ 비슷한 낙찰 기록이 적어 신뢰도가 낮아요'); }
+  if (v !== 'end' && r?.bt && v !== 'no') why.push(`이길 확률(검증): 평균 ${r.bt.hit[1]}% · 적극적 ${r.bt.hit[2]}%`);
+  it._vk = S.resKey;
+  return (it._v = { v, why });
+}
+const V_LABEL = { go: '추천', chk: '검토', no: '비추천', end: '종료' };
+const vCls = v => ({ go: 'v-go', chk: 'v-chk', no: 'v-no' }[v] || '');
+function vLine(it) { const x = verdict(it); if (x.v === 'end') return ''; return `<div class="vt ${x.v}"><b>${V_LABEL[x.v]}</b><span>${esc(x.why[0].replace(/^[✓✗△] /, ''))}</span></div>`; }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800); }
 
 // ===== 데이터 =====
@@ -274,7 +313,7 @@ async function loadMeta() {
 }
 async function loadRe(s) { if (!S.re[s]) S.re[s] = await getJSON(`re/${s}.json`); return S.re[s]; }
 async function loadCar() { if (!S.car) S.car = await getJSON('car.json'); return S.car; }
-async function loadRes() { if (!S.res) S.res = await getJSON('results.json'); return S.res; }
+async function loadRes() { if (!S.res) { S.res = await getJSON('results.json'); S.resKey = (S.resKey || 0) + 1; } return S.res; }
 
 // ===== 필터 =====
 const PRICE_RE = [[0, '가격 전체'], [1, '1억 이하', 0, 1e8], [2, '1~3억', 1e8, 3e8], [3, '3~5억', 3e8, 5e8], [4, '5~10억', 5e8, 1e9], [5, '10억 이상', 1e9, 1e15]];
@@ -291,6 +330,7 @@ function renderFilters() {
   } else {
     h += sel('price', PRICE_CAR) + sel('yr', [[0, '연식 전체'], [5, '5년 이내'], [10, '10년 이내'], [15, '15년 이내']]) + sel('fuel', [['', '연료 전체'], ['가솔린', '가솔린'], ['디젤', '디젤'], ['LPG', 'LPG'], ['하이브리드', '하이브리드'], ['전기', '전기']]);
   }
+  h = sel('vd', [['', '판단 전체'], ['go', '추천만'], ['gochk', '추천+검토']]) + h;
   h += sel('fail', [[0, '유찰 전체'], [1, '1회 이상'], [2, '2회 이상'], [3, '3회 이상']]) + sel('due', [[0, '기일 전체'], [7, '1주 안'], [14, '2주 안'], [30, '한 달 안']]);
   $('#filt').innerHTML = h;
 }
@@ -300,7 +340,7 @@ $('#filt').addEventListener('click', e => {
   if (k === 'cls') { const i = S.f.cls.indexOf(v); i < 0 ? S.f.cls.push(v) : S.f.cls.splice(i, 1); } else if (k === 'safe') S.f.safe = S.f.safe ? 0 : 1; else S.f[k] = v;
   S.shown = 40; renderFilters(); render();
 });
-$('#filt').addEventListener('change', e => { const s = e.target.closest('select'); if (!s) return; S.f[s.dataset.k] = s.dataset.k === 'fuel' ? s.value : +s.value; S.shown = 40; renderFilters(); render(); });
+$('#filt').addEventListener('change', e => { const s = e.target.closest('select'); if (!s) return; S.f[s.dataset.k] = ['fuel', 'vd'].includes(s.dataset.k) ? s.value : +s.value; S.shown = 40; renderFilters(); render(); });
 
 function applyFilters(items) {
   const f = S.f, q = S.q.trim().replace(/\s+/g, ' '), re = S.kind === 're';
@@ -311,6 +351,7 @@ function applyFilters(items) {
     if (re && f.cls.length && !f.cls.includes(it.cls)) return false;
     if (re && S.gu && guOf(it) !== S.gu) return false;
     if (re && f.safe && risks(it).length) return false;
+    if (f.vd && !(f.vd === 'go' ? verdict(it).v === 'go' : ['go', 'chk'].includes(verdict(it).v))) return false;
     if (pr && pr[0] && !(it.min >= pr[2] && it.min < pr[3])) return false;
     if (f.fail && (it.fail || 0) < f.fail) return false;
     if (f.due) { const d = dday(it.date).diff; if (d == null || d < 0 || d > f.due) return false; }
@@ -320,7 +361,7 @@ function applyFilters(items) {
     return true;
   });
   const s = f.sort;
-  const key = { date: it => (it.date && it.date >= today ? it.date : '9' + (it.date || '')), rate: it => it.rate || 999, low: it => it.min || 9e15, high: it => -(it.min || 0), fail: it => -(it.fail || 0) }[s];
+  const key = { verdict: it => ({ go: 0, chk: 1, no: 2, end: 3 }[verdict(it).v]) + (it.date || '9'), date: it => (it.date && it.date >= today ? it.date : '9' + (it.date || '')), rate: it => it.rate || 999, low: it => it.min || 9e15, high: it => -(it.min || 0), fail: it => -(it.fail || 0) }[s];
   out.sort((a, b) => { const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; });
   return out;
 }
@@ -328,20 +369,21 @@ function applyFilters(items) {
 // ===== 카드 =====
 function reCard(it) {
   const d = dday(it.date), rk = risks(it);
-  return `<button class="card" data-id="${esc(it.id)}">
+  return `<button class="card ${vCls(verdict(it).v)}" data-id="${esc(it.id)}">
     <div class="ctop"><span class="bdg ${it.src}">${srcName(it.src)}</span><span class="bdg">${esc(it.cls)}</span>${it.fail ? `<span class="bdg">유찰 ${it.fail}회</span>` : '<span class="bdg">신건</span>'}${rk.length ? `<span class="bdg w">주의 ${rk.length}</span>` : ''}${S.fav[it.id] ? '<span class="star">★</span>' : ''}<span class="dday ${d.soon ? 'soon' : ''}">${md(it.date)} ${d.t}</span></div>
     <div class="addr">${esc(it.addr)}</div>
     <div class="prow"><span class="min num">${won(it.min)}</span>${it.rate ? `<span class="rate num">${it.rate}%</span>` : ''}${mktPrice(it) ? `<span class="mk2 ${it.min / mktPrice(it) >= .9 ? 'hi' : ''}">시세의 ${Math.round(it.min / mktPrice(it) * 100)}%</span>` : ''}<span class="ap num">감정가 ${won(it.ap)}</span></div>
+    ${vLine(it)}
   </button>`;
 }
 function carCard(it) {
   const d = dday(it.date);
   const spec = [it.yr && it.yr + '년식', it.km && Math.round(it.km).toLocaleString() + 'km', it.fuel, it.tm].filter(Boolean).join(' · ');
-  return `<button class="card" data-id="${esc(it.id)}"><div class="car">
+  return `<button class="card ${vCls(verdict(it).v)}" data-id="${esc(it.id)}"><div class="car">
     ${it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg'}))">` : '<div class="noimg"></div>'}
     <div><div class="ctop"><span class="bdg ${it.src}">${srcName(it.src)}</span>${it.fail ? `<span class="bdg">유찰 ${it.fail}회</span>` : ''}${S.fav[it.id] ? '<span class="star">★</span>' : ''}<span class="dday ${d.soon ? 'soon' : ''}">${d.t}</span></div>
     <div class="addr">${esc(it.name)}</div><div class="spec">${esc(spec)}</div>
-    <div class="prow" style="margin-top:4px"><span class="min num" style="font-size:18px">${won(it.min)}</span>${it.ap ? `<span class="ap num">감정가 ${won(it.ap, 1)}</span>` : ''}</div></div>
+    <div class="prow" style="margin-top:4px"><span class="min num" style="font-size:18px">${won(it.min)}</span>${it.ap ? `<span class="ap num">감정가 ${won(it.ap, 1)}</span>` : ''}</div>${vLine(it)}</div>
   </div></button>`;
 }
 
@@ -361,11 +403,12 @@ async function render() {
     if (v === 'fav') return renderFav();
     if (v === 'alert') return renderAlerts();
     m.innerHTML = '<div class="empty">불러오는 중…</div>';
+    if (!S.res) { try { await loadRes(); } catch { S.res = { stats: {}, recent: [] }; S.resKey = (S.resKey || 0) + 1; } }
     const items = S.kind === 're' ? await loadRe(S.region) : await loadCar();
     if (S.kind === 're') fillGu(items);
     cur = applyFilters(items);
     if (v === 'map') return renderMap();
-    const sortSel = `<select id="sort" aria-label="정렬">${[['date', '매각기일 빠른 순'], ['rate', '최저가율 낮은 순'], ['low', '최저가 낮은 순'], ['high', '최저가 높은 순'], ['fail', '유찰 많은 순']].map(o => `<option value="${o[0]}" ${S.f.sort === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+    const sortSel = `<select id="sort" aria-label="정렬">${[['date', '매각기일 빠른 순'], ['verdict', '추천 먼저'], ['rate', '최저가율 낮은 순'], ['low', '최저가 낮은 순'], ['high', '최저가 높은 순'], ['fail', '유찰 많은 순']].map(o => `<option value="${o[0]}" ${S.f.sort === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     const warn = S.meta.errors?.length && !S.meta.counts?.courtFresh && S.kind === 're' ? `<div class="banner warn"><b>법원경매 자료가 오늘 업데이트되지 않았어요.</b> 마지막으로 받은 자료를 보여드려요.</div>` : '';
     m.innerHTML = warn + `<div class="summary"><span><b class="num">${cur.length.toLocaleString()}</b>건 <button class="sbtn" id="savec" style="height:28px;padding:0 10px;margin-left:6px">＋ 이 조건 저장</button></span>${sortSel}</div>` +
       (cur.length ? `<div class="list">${cur.slice(0, S.shown).map(S.kind === 're' ? reCard : carCard).join('')}</div>${cur.length > S.shown ? `<button class="more" id="more">${Math.min(40, cur.length - S.shown)}건 더 보기</button>` : ''}` : `<div class="empty"><b>조건에 맞는 물건이 없어요</b>필터를 조금 넓혀 보세요</div>`) + footer();
@@ -470,7 +513,7 @@ function parseWon(s) {
   return n;
 }
 function updMk(it) {
-  const v = parseWon($('#mk')?.value || ''); LS.set('mk:' + it.id, $('#mk').value);
+  const v = parseWon($('#mk')?.value || ''); LS.set('mk:' + it.id, $('#mk').value); it._v = null;
   const w = $('#mkw'); if (w) w.textContent = v && it.min >= v * 0.9 ? '최저가가 이미 시세의 90%를 넘어요. 시세를 다시 확인해 보세요.' : '';
   document.querySelectorAll('.mk').forEach(el => { const t = +el.dataset.v; if (!v) { el.textContent = ''; return; } const p = Math.round(t / v * 100); el.textContent = `시세의 ${p}%`; el.style.color = p >= 90 ? 'var(--red)' : 'var(--sub)'; el.style.fontWeight = p >= 90 ? 700 : 400; });
 }
@@ -498,6 +541,7 @@ function openDetail(id) {
       <div class="big num">${won(it.min)}</div>
       ${it.ap ? `<div class="bar"><i style="width:${Math.min(100, it.rate || Math.round(it.min / it.ap * 100))}%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--sub)"><span>감정가의 <b style="color:var(--blue)">${it.rate || Math.round(it.min / it.ap * 100)}%</b></span><span class="num">감정가 ${won(it.ap)}</span></div>` : ''}
     </div>
+    ${vBox(it)}
     <div class="acts"><button class="btn ${fav ? 'on' : ''}" id="favb">${fav ? '★ 관심 등록됨' : '☆ 관심 등록'}</button><a class="btn pri" href="${link}" target="_blank" rel="noopener">원문 보기 ↗</a></div>
     ${mktHTML(it)}${recHTML(it)}${calcHTML(it)}
     <div class="sec"><h3>물건 정보</h3><dl class="kv">${kv.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === '매각기일' || k === '입찰 마감' ? v : esc(v)}</dd>`).join('')}</dl>
@@ -515,10 +559,16 @@ function openDetail(id) {
   const om = $('#onmap'); if (om) om.onclick = () => { closeSheet(); S.focus = it; setView('map'); };
   history.pushState({ sheet: 1 }, '');
 }
-function closeSheet() { $('#sheet').classList.remove('show'); }
+function closeSheet() { const was = $('#sheet').classList.contains('show'); $('#sheet').classList.remove('show'); if (was && (S.view === 'list' || S.view === 'fav')) render(); }
 $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) { closeSheet(); if (history.state?.sheet) history.back(); } });
 addEventListener('popstate', () => closeSheet());
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+function vBox(it) {
+  it._v = null; const x = verdict(it); if (x.v === 'end') return '';
+  const head = { go: '참가 추천', chk: '검토 후 참가', no: '참가 비추천' }[x.v];
+  return `<div class="vbox ${x.v}" id="vbox"><h3>${head}</h3><ul>${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul><p class="how" style="margin-top:6px">초보 기준 자동 판단이에요. 권리·현장 확인은 꼭 직접 하세요.</p></div>`;
+}
 
 // ===== 실거래 시세 =====
 function mktHTML(it) {
@@ -557,6 +607,13 @@ function calcHTML(it) {
     <div id="c-out" style="margin-top:12px"></div>
     <p class="how">세금은 대략 계산이에요. 다주택·조정지역·법인이면 달라져요. 양도세·중개비는 빠졌어요.</p></div>`;
 }
+function maxBid(it, mkt, extra) {
+  const goal = +LS.get('goal', 10), car = !it.addr;
+  extra ??= car ? 0 : /아파트|빌라|주택|오피스텔/.test(it.cls) ? 3e6 : 0;
+  let x = mkt / (1 + goal / 100);
+  for (let k = 0; k < 3; k++) { const t = acqTax(x, it).r, l = car ? 3e5 : Math.max(5e5, x * 0.004); x = (mkt / (1 + goal / 100) - extra - l) / (1 + t); }
+  return Math.max(0, x);
+}
 function calcUpd(it) {
   const o = $('#c-out'); if (!o) return; const car = !it.addr;
   const v = id => parseWon($('#' + id)?.value || '');
@@ -571,12 +628,11 @@ function calcUpd(it) {
     (mkt ? `<div class="crow tot"><span>시세로 팔면</span><b style="color:${mkt - total >= 0 ? 'var(--green)' : 'var(--red)'}">${mkt - total >= 0 ? '+' : '−'}${won(Math.abs(mkt - total))}</b></div>` : '') +
     (jeon ? row('전세 끼면 실투자금', Math.max(0, total - jeon - loan)) : '');
   // 최대 응찰가: 시세에서 목표 이익·부대비용을 빼고 거꾸로 계산 (세율은 그 가격대 기준으로 두 번 맞춰요)
-  const goal = Math.max(0, Math.min(80, +($('#c-goal')?.value || 0))); LS.set('goal', goal);
+  const goal = Math.max(0, Math.min(80, +($('#c-goal')?.value || 0))); if (goal !== +LS.get('goal', 10)) { LS.set('goal', goal); S.resKey = (S.resKey || 0) + 1; }
+  const vb = $('#vbox'); if (vb) { const t = document.createElement('div'); t.innerHTML = vBox(it); vb.replaceWith(t.firstElementChild || t); }
   const mb = $('#maxbid'); if (!mb) return;
   if (!mkt) { mb.innerHTML = ''; return; }
-  const extra = v('c-myeong') + v('c-fix');
-  let x = mkt / (1 + goal / 100);
-  for (let k = 0; k < 3; k++) { const t = acqTax(x, it).r, l = car ? 3e5 : Math.max(5e5, x * 0.004); x = (mkt / (1 + goal / 100) - extra - l) / (1 + t); }
+  const x = maxBid(it, mkt, v('c-myeong') + v('c-fix'));
   const r = recommend(it), over = r.T.findIndex(t => t > x);
   mb.innerHTML = `<div class="banner ${x < it.min ? 'warn' : ''}" style="margin:10px 0 0"><b>최대 응찰가 ${won(Math.max(0, x))}</b><br>시세 ${won(mkt, 1)}에 팔아 이익 ${goal}%를 남기려면 이 금액까지만 쓰세요.${x < it.min ? ' <b style="color:var(--red)">최저가가 이미 이 선을 넘어요.</b>' : over >= 0 ? ` <b style="color:var(--red)">${['보수적', '평균', '적극적'][over]} 금액부터는 넘어요.</b>` : ''}</div>`;
 }
