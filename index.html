@@ -391,48 +391,76 @@ function findItem(id) {
 const DEF_PREM = { 아파트: [1.02, 1.07, 1.14], 빌라: [1.01, 1.05, 1.12], 주택: [1.01, 1.06, 1.14], 오피스텔: [1.01, 1.04, 1.10], '상가·건물': [1.0, 1.04, 1.12], 토지: [1.01, 1.06, 1.18], 기타: [1.0, 1.05, 1.15], 자동차: [1.03, 1.12, 1.25] };
 function stat(k, n = 8) { const s = S.res?.stats?.[k]; return s && s.n >= n ? s : null; }
 function recommend(it) {
-  const car = !it.addr; const c = car ? '자동차' : it.cls;
+  const car = !it.addr, c = car ? '자동차' : it.cls, src = it.src, sd = it.sido;
   const ageB = (() => { const a = +today.slice(0, 4) - +it.yr; return !+it.yr ? '?' : a <= 3 ? '0-3' : a <= 7 ? '4-7' : a <= 12 ? '8-12' : '13+'; })();
-  // ① 최저가 대비 웃돈: 공매 실제 낙찰가 ÷ 그 회차 최저가
-  let prem = car ? stat('car|min|*') : stat(`o|min|*|${c}`) || stat('o|min|*|*', 20);
-  const premSrc = prem ? `공매 낙찰 ${prem.n}건` : '기본값';
-  const P = prem ? [prem.p25, prem.p50, prem.p75] : DEF_PREM[c] || DEF_PREM.기타;
-  const A = P.map(p => it.min * p);
-  // ② 감정가 대비 낙찰가율: 같은 지역·같은 용도
-  let rs = null, rsLabel = '';
-  if (car) { rs = stat(`car|ap|${ageB}`) || stat('car|ap|*', 15); rsLabel = rs ? `차량 공매 낙찰 ${rs.n}건` : ''; }
-  else {
-    const src = it.src;
-    for (const [k, lab, n] of [[`${src}|ap|${it.sido}|${c}`, `${it.sido} ${c}`, 8], [`${src}|ap|*|${c}`, `전국 ${c}`, 8], [`${src}|ap|${it.sido}|*`, `${it.sido} 전체`, 15]]) { rs = stat(k, n); if (rs) { rsLabel = `${lab} ${srcName(src)} ${rs.n}건`; break; } }
-  }
-  let B = null, cap = Infinity;
-  if (rs && it.ap) {
-    const mul = it.src === 'c' && !car ? P[1] : 1; // 법원은 '팔린 회차의 최저가율'이라 실제 낙찰가는 그보다 조금 높아요
-    B = [rs.p25, rs.p50, rs.p75].map(r => it.ap * r * mul);
-    if (it.fail > 0) cap = it.min / (it.src === 'c' ? 0.8 : 0.9); // 직전 회차 최저가엔 아무도 응찰 안 함
-    B = B.map(x => Math.min(x, cap));
-  }
+  const first = list => { for (const [k, lab, n] of list) { const s = stat(k, n); if (s) return { s, lab }; } return null; };
+  const M = []; // 근거 방법들: {name, lab, n, T:[3], w}
+  // ① 최저가 대비 웃돈 (실제 낙찰가 ÷ 그 회차 최저가)
+  const pr = car ? first([['car|min|*', '차량 공매', 20]]) : first([[`${src}|min|${sd}|${c}`, `${sd} ${c} ${srcName(src)}`, 15], [`${src}|min|*|${c}`, `전국 ${c} ${srcName(src)}`, 15], [`o|min|*|${c}`, `전국 ${c} 공매`, 15], [`${src}|min|*|*`, `전국 ${srcName(src)}`, 30]]);
+  const P = pr ? [pr.s.p25, pr.s.p50, pr.s.p75] : DEF_PREM[c] || DEF_PREM.기타;
+  M.push({ name: '최저가 대비 웃돈', lab: pr ? pr.lab : '기본값', n: pr?.s.n || 0, T: P.map(p => it.min * p), w: 1, r: P });
+  // ② 감정가 대비 낙찰가율
+  const ar = car ? first([[`car|ap|${ageB}`, `연식 비슷한 차량`, 15], ['car|ap|*', '차량 공매', 15]]) : first([[`${src}|ap|${sd}|${c}`, `${sd} ${c} ${srcName(src)}`, 10], [`${src}|ap|*|${c}`, `전국 ${c} ${srcName(src)}`, 15]]);
+  if (ar && it.ap) M.push({ name: '감정가 대비 낙찰가율', lab: ar.lab, n: ar.s.n, T: [ar.s.p25, ar.s.p50, ar.s.p75].map(r => it.ap * r), w: 1, r: [ar.s.p25, ar.s.p50, ar.s.p75] });
+  // ③ 시세 대비 낙찰가율 (아파트, 실거래 시세가 확실할 때) — 감정가보다 최신이라 비중 2배
+  const mp = mktPrice(it);
+  const mr = mp ? first([[`mkt|${sd}|${c}`, `${sd} ${c}`, 10], [`mkt|*|${c}`, `전국 ${c}`, 10]]) : null;
+  if (mr) M.push({ name: '시세 대비 낙찰가율', lab: mr.lab, n: mr.s.n, T: [mr.s.p25, mr.s.p50, mr.s.p75].map(r => mp * r), w: 2, r: [mr.s.p25, mr.s.p50, mr.s.p75] });
+  // 직전 회차 최저가엔 아무도 응찰 안 함 → 그 위로는 올리지 않아요(웃돈 방식 제외)
+  const cap = it.fail > 0 ? it.min / (it.src === 'c' ? 0.8 : 0.9) : Infinity;
+  const W = M.reduce((a, m) => a + m.w, 0);
   const unit = it.min >= 1e8 ? 1e5 : 1e4;
-  let T = A.map((a, i) => B ? (a + B[i]) / 2 : a).map(x => Math.ceil(Math.max(x, it.min) / unit) * unit);
+  let T = [0, 1, 2].map(i => M.reduce((a, m, j) => a + (j === 0 ? m.T[i] : Math.min(m.T[i], Math.max(cap, m === M[0] ? 0 : it.min))) * m.w, 0) / W);
+  T = T.map(x => Math.ceil(Math.max(x, it.min) / unit) * unit);
   for (let i = 1; i < 3; i++) if (T[i] <= T[i - 1]) T[i] = T[i - 1] + unit;
-  return { T, premSrc, rsLabel, cap, usedB: !!B, n: (prem?.n || 0) + (rs?.n || 0) };
+  // 신뢰도: 표본 수와 방법끼리 얼마나 비슷한지
+  const nTot = M.reduce((a, m) => a + m.n, 0), mids = M.map(m => m.T[1]), spread = mids.length > 1 ? (Math.max(...mids) - Math.min(...mids)) / T[1] : 0.3;
+  const conf = nTot >= 60 && M.length >= 2 && spread < 0.15 ? '높음' : nTot >= 20 && spread < 0.3 ? '보통' : '낮음';
+  // 이길 확률: 최근 낙찰로 검증한 결과(같은 출처·용도)
+  const bt = S.res?.backtest?.[car ? '자동차' : `${src}|${c}`] || null;
+  const bd = car ? S.res?.stats?.['bd|car'] : (S.res?.stats?.[`bd|${src}|${sd}|${c}`]?.n >= 5 ? S.res.stats[`bd|${src}|${sd}|${c}`] : S.res?.stats?.[`bd|${src}|*|${c}`]);
+  return { T, M, cap, conf, spread, nTot, bt, bd, premSrc: M[0].lab, usedB: M.length > 1 };
 }
 function recHTML(it) {
   const r = recommend(it), car = !it.addr;
-  const dep = it.src === 'c' ? it.min * ((it.note || '').includes('재매각') ? 0.2 : 0.1) : r.T[1] * 0.1;
-  const taxR = car ? null : /아파트|빌라|주택/.test(it.cls) ? '1.1~3.5%' : '4.6%';
-  return `<div class="sec" id="rec"><h3>응찰금액 추천</h3>
-    <div class="tiers">${['보수적', '평균', '적극적'].map((l, i) => `<div class="tier ${i === 1 ? 'mid' : ''}"><small>${l}</small><b class="num">${wonMid(r.T[i])}</b>${it.ap ? `<span class="num">감정가의 ${Math.round(r.T[i] / it.ap * 100)}%</span>` : `<span class="num">최저가의 ${Math.round(r.T[i] / it.min * 100)}%</span>`}<span class="num mk" data-v="${r.T[i]}" style="display:block"></span></div>`).join('')}</div>
+  const dep = it.src === 'c' ? it.min * ((it.note || '').includes('재매각') || (it.note || '').includes('20%') ? 0.2 : 0.1) : r.T[1] * 0.1;
+  const confC = { 높음: 'var(--green)', 보통: 'var(--gold)', 낮음: 'var(--red)' }[r.conf];
+  const pct = (x, b) => b ? Math.round(x / b * 100) + '%' : '-';
+  return `<div class="sec" id="rec"><h3 style="display:flex;align-items:center;gap:8px">응찰금액 추천 <span class="bdg" style="color:${confC};background:var(--fill)">신뢰도 ${r.conf}</span></h3>
+    <div class="tiers">${['보수적', '평균', '적극적'].map((l, i) => `<div class="tier ${i === 1 ? 'mid' : ''}"><small>${l}</small><b class="num">${wonMid(r.T[i])}</b>${it.ap ? `<span class="num">감정가의 ${pct(r.T[i], it.ap)}</span>` : `<span class="num">최저가의 ${pct(r.T[i], it.min)}</span>`}<span class="num mk" data-v="${r.T[i]}" style="display:block"></span></div>`).join('')}</div>
+    ${r.bt ? `<p class="how" style="margin-top:8px">📊 최근 ${srcName(it.src === 'c' && !car ? 'c' : 'o')} ${car ? '차량' : esc(it.cls)} 낙찰 ${r.bt.n}건에 웃돈 방식으로 응찰했다면 이겼을 비율: 보수적 <b>${r.bt.hit[0]}%</b> · 평균 <b>${r.bt.hit[1]}%</b> · 적극적 <b>${r.bt.hit[2]}%</b></p>` : ''}
+    ${r.bd ? `<p class="how" style="margin-top:4px">👥 비슷한 공매 물건 평균 응찰자 <b>${r.bd.mean}명</b> (${r.bd.n}건)</p>` : ''}
+    <div id="maxbid"></div>
     <div class="mkt"><label for="mk">${car ? '내가 생각하는 시세' : '내가 아는 시세'}</label><input id="mk" inputmode="numeric" placeholder="${car ? '예: 1200만' : '예: 3억 2000만'}" value="${esc(LS.get('mk:' + it.id, '') || (mktPrice(it) ? wonMid(mktPrice(it)) : ''))}"></div><div id="mkw" style="font-size:12.5px;color:var(--red);font-weight:600;margin-top:6px"></div>
-    <div class="how"><b>이렇게 계산했어요</b><ul>
-      <li>최저가에 실제 낙찰 때 붙은 웃돈 비율을 곱했어요 (${esc(r.premSrc)})</li>
-      ${r.usedB ? `<li>비슷한 물건이 팔린 감정가 대비 비율도 반영했어요 (${esc(r.rsLabel)})</li>` : '<li>같은 지역·용도 낙찰 기록이 아직 적어 감정가 기준 비교는 빠졌어요. 기록은 매일 쌓여요.</li>'}
-      ${r.cap < Infinity ? `<li>지난 회차 최저가(약 ${won(r.cap, 1)})에는 아무도 응찰하지 않아 그 위로는 올리지 않았어요</li>` : ''}
-      <li>입찰보증금: 약 ${won(dep)}${it.src === 'c' ? ' (최저가의 ' + ((it.note || '').includes('재매각') ? '20' : '10') + '%)' : ' (입찰가의 10%)'}</li>
-      ${taxR ? `<li>취득세 등은 낙찰가의 대략 ${taxR}가 더 들어요. 명도·수리비는 따로예요.</li>` : ''}
-      <li>끝자리를 1,000원 단위로 살짝 올리면(예: …,370,000원) 같은 금액 경쟁을 피할 수 있어요</li>
-    </ul><p style="margin:8px 0 0">통계로 낸 참고값이에요. 권리관계(선순위 임차인·유치권 등)와 실제 시세는 숫자에 안 담겨요.</p></div>
+    <details class="how" style="margin-top:10px" open><summary style="font-weight:700;color:var(--ink);cursor:pointer">근거 보기 (${r.M.length}가지 방법)</summary>
+      <table class="st" style="margin-top:6px"><thead><tr><th>방법</th><th>보수</th><th>평균</th><th>적극</th></tr></thead><tbody>
+      ${r.M.map(m => `<tr><td style="text-align:left">${m.name}<br><small style="color:var(--sub)">${esc(m.lab)}${m.n ? ` · ${m.n}건` : ''}${m.w > 1 ? ' · 비중 2배' : ''}</small></td>${m.T.map(x => `<td class="num">${won(x, 1)}</td>`).join('')}</tr>`).join('')}
+      </tbody></table>
+      <ul>
+        ${r.cap < Infinity ? `<li>지난 회차 최저가(약 ${won(r.cap, 1)})에는 아무도 응찰하지 않아, 감정가·시세 방식은 그 위로 올리지 않았어요</li>` : ''}
+        <li>신뢰도는 표본 수(${r.nTot}건)와 방법끼리 차이(${Math.round(r.spread * 100)}%)로 정해요</li>
+        <li>입찰보증금: 약 ${won(dep)}${it.src === 'c' ? ` (최저가의 ${dep / it.min > 0.15 ? 20 : 10}%)` : ' (입찰가의 10%)'}</li>
+        <li>끝자리를 1,000원 단위로 살짝 올리면(예: …,370,000원) 같은 금액 경쟁을 피할 수 있어요</li>
+      </ul></details>
+    <div id="comps"></div>
+    <p class="how">통계로 낸 참고값이에요. 권리관계(선순위 임차인·유치권 등)는 숫자에 안 담겨요.</p>
   </div>`;
+}
+// 비슷한 낙찰 사례: 같은 단지 > 같은 구·용도 > 가까운 거리, 면적 비슷한 것 우선
+const COMPS = {};
+async function loadComps(it) {
+  const box = $('#comps'); if (!box || !it.addr) return;
+  try { COMPS[it.sido] ||= await getJSON(`comps/${it.sido}.json`); } catch { return; }
+  const myApt = it.mkt?.sure ? it.mkt.apt : '', g = guOf(it), area = it.mkt?.area || parseFloat((String(it.area || '').match(/(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 0;
+  const dist = (a, b) => a.lat && b.lat ? Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 89) : 99;
+  const sc = COMPS[it.sido].filter(x => x.cls === it.cls && x.no !== it.no).map(x => {
+    const xa = parseFloat((String(x.area || '').match(/(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 0, d = dist(it, x);
+    const same = myApt && x.apt === myApt, sameGu = (x.sgg && g.includes(x.sgg)) || guOf({ ...x, addr: x.name, _gu: undefined }) === g;
+    if (!same && !sameGu && d > 3) return null;
+    return { x, d, score: (same ? 0 : sameGu ? 5 : 10) + Math.min(d, 10) + (area && xa ? Math.abs(xa - area) / area * 10 : 3), same };
+  }).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 5);
+  if (!sc.length) { box.innerHTML = '<p class="how">비슷한 낙찰 사례가 아직 없어요. 매일 쌓여요.</p>'; return; }
+  box.innerHTML = `<h3 style="font-size:14.5px;margin:14px 0 4px">비슷한 낙찰 사례</h3>` + sc.map(({ x, d, same }) => `<div class="res"><div class="l"><div>${same ? '🏢 ' : ''}${esc(x.name)}</div><small>${srcName(x.src)} · ${md(x.date)}${x.fail ? ` · 유찰 ${x.fail}회 후` : ''}${x.bd ? ` · 응찰 ${x.bd}명` : ''}${d < 99 ? ` · ${d < 1 ? Math.round(d * 1000) + 'm' : d.toFixed(1) + 'km'}` : ''}</small></div><div class="r"><b class="num">${won(x.win, 1)}</b><small class="num">감정가 ${x.ap ? Math.round(x.win / x.ap * 100) + '%' : '-'}${x.mp ? ` · 시세 ${Math.round(x.win / x.mp * 100)}%` : ''}</small></div></div>`).join('');
 }
 function parseWon(s) {
   s = String(s).replace(/[,\s원]/g, ''); if (!s) return 0;
@@ -483,6 +511,7 @@ function openDetail(id) {
   $('#copy').onclick = () => { navigator.clipboard?.writeText(it.no).then(() => toast('복사했어요: ' + it.no), () => toast(it.no)); };
   const mk = $('#mk'); if (mk) { mk.oninput = () => { updMk(it); const c = $('#c-mkt'); if (c && !c.dataset.touched) { c.value = mk.value; calcUpd(it); } }; updMk(it); }
   document.querySelectorAll('.calc input').forEach(x => x.oninput = () => { x.dataset.touched = 1; calcUpd(it); }); calcUpd(it);
+  loadComps(it);
   const om = $('#onmap'); if (om) om.onclick = () => { closeSheet(); S.focus = it; setView('map'); };
   history.pushState({ sheet: 1 }, '');
 }
@@ -523,6 +552,7 @@ function calcHTML(it) {
       ${f('c-bid', '낙찰가', r.T[1])}${f('c-mkt', car ? '팔 때 예상가' : '시세(팔 때)', mktPrice(it) || parseWon(LS.get('mk:' + it.id, '')))}
       ${car ? '' : f('c-jeon', '전세 놓으면', m.sure && m.area ? m.jmed : 0)}${car ? '' : f('c-myeong', '명도비', /아파트|빌라|주택|오피스텔/.test(it.cls) ? 3e6 : 0)}
       ${f('c-fix', '수리비', 0)}${car ? '' : `<div><label for="c-loan">대출(낙찰가의 %)</label><input id="c-loan" inputmode="numeric" value="0"></div>`}
+      <div><label for="c-goal">목표 이익(%)</label><input id="c-goal" inputmode="numeric" value="${LS.get('goal', 10)}"></div>
     </div>
     <div id="c-out" style="margin-top:12px"></div>
     <p class="how">세금은 대략 계산이에요. 다주택·조정지역·법인이면 달라져요. 양도세·중개비는 빠졌어요.</p></div>`;
@@ -540,6 +570,15 @@ function calcUpd(it) {
     (loan ? row('대출', loan) + row('내 돈 필요', total - loan, 'tot') : '') +
     (mkt ? `<div class="crow tot"><span>시세로 팔면</span><b style="color:${mkt - total >= 0 ? 'var(--green)' : 'var(--red)'}">${mkt - total >= 0 ? '+' : '−'}${won(Math.abs(mkt - total))}</b></div>` : '') +
     (jeon ? row('전세 끼면 실투자금', Math.max(0, total - jeon - loan)) : '');
+  // 최대 응찰가: 시세에서 목표 이익·부대비용을 빼고 거꾸로 계산 (세율은 그 가격대 기준으로 두 번 맞춰요)
+  const goal = Math.max(0, Math.min(80, +($('#c-goal')?.value || 0))); LS.set('goal', goal);
+  const mb = $('#maxbid'); if (!mb) return;
+  if (!mkt) { mb.innerHTML = ''; return; }
+  const extra = v('c-myeong') + v('c-fix');
+  let x = mkt / (1 + goal / 100);
+  for (let k = 0; k < 3; k++) { const t = acqTax(x, it).r, l = car ? 3e5 : Math.max(5e5, x * 0.004); x = (mkt / (1 + goal / 100) - extra - l) / (1 + t); }
+  const r = recommend(it), over = r.T.findIndex(t => t > x);
+  mb.innerHTML = `<div class="banner ${x < it.min ? 'warn' : ''}" style="margin:10px 0 0"><b>최대 응찰가 ${won(Math.max(0, x))}</b><br>시세 ${won(mkt, 1)}에 팔아 이익 ${goal}%를 남기려면 이 금액까지만 쓰세요.${x < it.min ? ' <b style="color:var(--red)">최저가가 이미 이 선을 넘어요.</b>' : over >= 0 ? ` <b style="color:var(--red)">${['보수적', '평균', '적극적'][over]} 금액부터는 넘어요.</b>` : ''}</div>`;
 }
 
 // ===== 시군구 =====
@@ -615,7 +654,7 @@ async function renderRes() {
   let table = '';
   if (re) {
     const rows = CLS.map(c => { const a = S.res.stats[`c|ap|${S.region}|${c}`], b = S.res.stats[`o|ap|${S.region}|${c}`]; return a || b ? `<tr><td>${c}</td><td class="num">${a ? `${Math.round(a.p50 * 100)}% <small style="color:var(--sub)">(${a.n})</small>` : '-'}</td><td class="num">${b ? `${Math.round(b.p50 * 100)}% <small style="color:var(--sub)">(${b.n})</small>` : '-'}</td></tr>` : ''; }).join('');
-    table = `<div class="sec" style="margin:0 0 10px"><h3>${esc(S.region)} 용도별 낙찰가율 (중간값)</h3>${rows ? `<table class="st"><thead><tr><th>용도</th><th>법원경매*</th><th>공매</th></tr></thead><tbody>${rows}</tbody></table><p class="how">괄호는 건수. *법원경매는 매각된 회차의 최저가율(낙찰가의 하한)이에요. 법원 사이트가 낙찰가를 바로 주지 않아, 매일 물건 목록을 비교해 매각기일이 지나 사라진 물건을 '매각'으로 추정해요.</p>` : '<p class="how">아직 쌓인 기록이 없어요. 매일 새벽 자동으로 쌓여요.</p>'}</div>`;
+    table = `<div class="sec" style="margin:0 0 10px"><h3>${esc(S.region)} 용도별 낙찰가율 (중간값)</h3>${rows ? `<table class="st"><thead><tr><th>용도</th><th>법원경매*</th><th>공매</th></tr></thead><tbody>${rows}</tbody></table><p class="how">괄호는 건수. *법원경매는 법원 매각결과의 실제 낙찰가 기준이에요. 매일 최근 2주 결과를 받아 쌓아요.</p>` : '<p class="how">아직 쌓인 기록이 없어요. 매일 새벽 자동으로 쌓여요.</p>'}</div>`;
   } else {
     const ks = [['0-3', '3년 이내'], ['4-7', '4~7년'], ['8-12', '8~12년'], ['13+', '13년 이상']];
     const rows = ks.map(([k, l]) => { const a = S.res.stats[`car|ap|${k}`]; return a ? `<tr><td>${l}</td><td class="num">${Math.round(a.p50 * 100)}%</td><td class="num">${a.n}</td></tr>` : ''; }).join('');
@@ -623,8 +662,8 @@ async function renderRes() {
     table = `<div class="sec" style="margin:0 0 10px"><h3>연식별 낙찰가율 (감정가 대비, 중간값)</h3>${rows ? `<table class="st"><thead><tr><th>연식</th><th>낙찰가율</th><th>건수</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="how">아직 쌓인 기록이 없어요.</p>'}${p ? `<p class="how">차량은 보통 최저가보다 <b>${Math.round((p.p50 - 1) * 100)}%</b> 높게 낙찰돼요 (중간값, ${p.n}건).</p>` : ''}</div>`;
   }
   const list = rec.slice(0, 100).map(r => {
-    const rate = r.src === 'c' ? r.rate : r.rAp ? Math.round(r.rAp) : r.ap ? Math.round(r.win / r.ap * 100) : 0;
-    return `<div class="res"><div class="l"><div>${esc(r.name)}</div><small>${srcName(r.src)} · ${esc(r.cls)} · ${md(r.date)}${r.fail ? ` · 유찰 ${r.fail}회 후` : ''}</small></div><div class="r"><b class="num">${won(r.src === 'c' ? r.min : r.win, 1)}</b><small class="num">${r.src === 'c' ? '매각(최저가) ' : ''}${rate ? rate + '%' : ''}</small></div></div>`;
+    const rate = r.win && r.ap ? Math.round(r.win / r.ap * 100) : r.rAp ? Math.round(r.rAp) : r.rate || 0;
+    return `<div class="res"><div class="l"><div>${esc(r.name)}</div><small>${srcName(r.src)} · ${esc(r.cls)} · ${md(r.date)}${r.fail ? ` · 유찰 ${r.fail}회 후` : ''}${r.bd ? ` · 응찰 ${r.bd}명` : ''}</small></div><div class="r"><b class="num">${won(r.win || r.min, 1)}</b><small class="num">${r.win ? '감정가 ' : '매각(최저가) '}${rate ? rate + '%' : ''}</small></div></div>`;
   }).join('');
   m.innerHTML = table + `<div class="sec" style="margin:0"><h3>최근 낙찰 ${re ? '· ' + esc(S.region) : '· 차량'}</h3>${list || '<p class="how">아직 기록이 없어요.</p>'}</div>` + footer();
 }

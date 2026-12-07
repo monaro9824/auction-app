@@ -104,6 +104,42 @@ async function collectCourt() {
   return { items: [...map.values()], complete: failed === 0 && rows.length >= total * 0.97, total };
 }
 
+// ---------- 1-1) 법원경매 매각결과 (실제 낙찰가) — 최근 2주쯤 결과가 나와요. 매일 받아 쌓아요.
+async function collectCourtResults() {
+  const call = async page => {
+    for (let k = 0; k < 4; k++) {
+      try {
+        if (!caCookie || k > 0) await caSession();
+        const r = await fetch(`${CA}/pgj/pgjsearch/selectDspslSchdRsltSrch.on`, {
+          method: 'POST', signal: AbortSignal.timeout(45000),
+          headers: { 'User-Agent': UA, Referer: `${CA}/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ158M00.xml`, Accept: 'application/json', 'Content-Type': 'application/json;charset=UTF-8', submissionid: 'mf_wfm_mainFrame_sbm_selectDspslRsltSrch', 'SC-Userid': 'SYSTEM', Cookie: caCookie },
+          body: JSON.stringify({
+            dma_pageInfo: { pageNo: page, pageSize: 40, bfPageNo: '', startRowNo: '', totalCnt: '', totalYn: 'Y', groupTotalCount: '' },
+            dma_srchGdsDtlSrchInfo: { statNum: '3', pgmId: 'PGJ158M01', cortStDvs: '2', cortOfcCd: '', jdbnCd: '', csNo: '', rprsAdongSdCd: '', rprsAdongSggCd: '', rprsAdongEmdCd: '', rdnmSdCd: '', rdnmSggCd: '', rdnmNo: '', auctnGdsStatCd: '', lclDspslGdsLstUsgCd: '', mclDspslGdsLstUsgCd: '', sclDspslGdsLstUsgCd: '', dspslAmtMin: '', dspslAmtMax: '', aeeEvlAmtMin: '', aeeEvlAmtMax: '', flbdNcntMin: '', flbdNcntMax: '', lafjOrderBy: '' },
+          }),
+        });
+        if (r.status === 403 || r.status === 429) throw Object.assign(new Error(`차단 신호 HTTP ${r.status}`), { stop: true });
+        const j = await r.json(); if (j.status !== 200) throw new Error('status ' + j.status);
+        return j.data || {};
+      } catch (e) { if (e.stop || k === 3) throw e; await sleep(2500 * (k + 1)); }
+    }
+  };
+  const first = await call(1); const total = +(first.dma_pageInfo?.totalCnt || 0), pages = Math.ceil(total / 40);
+  debug.courtResultSample = (first.dlt_srchResult || []).slice(0, 1);
+  const rows = [...(first.dlt_srchResult || [])];
+  await pool(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2), 3, async p => { try { rows.push(...((await call(p)).dlt_srchResult || [])); } catch (e) { if (e.stop) throw e; } await sleep(300); });
+  const out = [], seenG = new Set();
+  for (const r of rows) {
+    const win = num(r.maeAmt); if (r.mulStatcd !== '04' || !win) continue;      // 04 = 매각
+    const g = r.groupmaemulser || r.docid; if (seenG.has(g)) continue; seenG.add(g);  // 일괄매각은 한 번만
+    const addr = (r.printSt || '').replace(/\s+/g, ' ').trim(), use = r.dspslUsgNm || '';
+    out.push({ kind: 're', src: 'c', no: r.srnSaNo || '', org: r.jiwonNm || '', name: addr, addr, sido: sidoOf(r.hjguSido, addr), sgg: r.hjguSigu || '', emd: r.hjguDong || '', cls: cls(use), use,
+      ap: num(r.gamevalAmt), min: num(r.minmaePrice), win, fail: num(r.yuchalCnt), date: iso(r.maeGiil), area: String(r.pjbBuldList || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) });
+  }
+  log(`법원경매 매각결과 ${rows.length}건 중 매각 ${out.length}건`);
+  return out;
+}
+
 // ---------- 2) 온비드 (공식 API)
 const OB = 'https://apis.data.go.kr/B010003';
 async function ob(svc, op, params) {
@@ -193,7 +229,7 @@ async function collectOnbid() {
       const ap = num(o.apslEvlAmt), min = num(o.lowstBidPrcIndctCont);
       const name = (o.onbidCltrNm || '').trim(), use = pick(o, 'cltrUsgSclsCtgrNm', 'cltrUsgMclsCtgrNm');
       const rAp = +o.apslPrcCtrsScfbPrcRto || 0, rMin = +o.lowstBidCtrsScfbPrcRto || 0;
-      out.results.push({ kind, src: 'o', no: String(o.cltrMngNo || ''), name: kind === 'car' ? (name || [o.cltrMkrNm, o.carMdlNm].filter(Boolean).join(' ')) : name, sido: sidoOf('', name), cls: kind === 'car' ? '자동차' : cls(use), use, ap, min, win, rAp, rMin, date: iso(o.cltrOpbdDt), yr: String(o.yrmdl || '').slice(0, 4), fail: num(o.usbdNft) });
+      out.results.push({ kind, src: 'o', no: String(o.cltrMngNo || ''), name: kind === 'car' ? (name || [o.cltrMkrNm, o.carMdlNm].filter(Boolean).join(' ')) : name, sido: sidoOf('', name), cls: kind === 'car' ? '자동차' : cls(use), use, ap, min, win, rAp, rMin, bd: num(o.vldBddrNope), date: iso(o.cltrOpbdDt), yr: String(o.yrmdl || '').slice(0, 4), fail: num(o.usbdNft), ...(kind === 're' ? { addr: name } : {}) });
     }
   }
   log(`온비드 낙찰결과 ${out.results.length}건`);
@@ -285,17 +321,37 @@ async function attachMarket(items) {
 
 // ---------- 5) 통계 (응찰금액 추천용)
 function q(arr, p) { const a = [...arr].sort((x, y) => x - y); if (!a.length) return 0; const i = (a.length - 1) * p, lo = Math.floor(i); return +(a[lo] + (a[Math.min(lo + 1, a.length - 1)] - a[lo]) * (i - lo)).toFixed(4); }
+const ageB = yr => { const a = +TODAY.slice(0, 4) - +yr; return !+yr ? '?' : a <= 3 ? '0-3' : a <= 7 ? '4-7' : a <= 12 ? '8-12' : '13+'; };
+const vsApOf = r => r.win && r.ap ? r.win / r.ap : r.rAp ? r.rAp / 100 : 0;
+const vsMinOf = r => r.win && r.min ? r.win / r.min : r.rMin ? r.rMin / 100 : 0;
+const mktOf = r => r.mkt && r.mkt.sure && r.mkt.area ? (r.mkt.med || r.mkt.last?.[0] || 0) : 0;
 function buildStats(obs) {
-  const g = {}; const add = (k, v) => { if (v > 0 && v < 5) (g[k] ||= []).push(v); };
-  const ageB = yr => { const a = +TODAY.slice(0, 4) - +yr; return !yr ? '?' : a <= 3 ? '0-3' : a <= 7 ? '4-7' : a <= 12 ? '8-12' : '13+'; };
+  const g = {}, bd = {}; const add = (k, v) => { if (v > 0 && v < 5) (g[k] ||= []).push(v); }; const addB = (k, v) => { if (v > 0) (bd[k] ||= []).push(v); };
   for (const r of obs) {
-    const vsAp = r.src === 'c' ? r.rate / 100 : (r.rAp ? r.rAp / 100 : r.ap ? r.win / r.ap : 0); // 법원: 매각된 회차 최저가율(하한), 공매: 실제 낙찰가율
-    const vsMin = r.src !== 'o' ? 0 : r.rMin ? r.rMin / 100 : r.min ? r.win / r.min : 0;
-    if (r.kind === 'car') { add(`car|ap|${ageB(r.yr)}`, vsAp); add('car|ap|*', vsAp); add('car|min|*', vsMin); continue; }
+    if (!r.win) continue; // 실제 낙찰가가 있는 기록만 써요
+    const vsAp = vsApOf(r), vsMin = vsMinOf(r);
+    if (r.kind === 'car') { add(`car|ap|${ageB(r.yr)}`, vsAp); add('car|ap|*', vsAp); add('car|min|*', vsMin); addB('car', r.bd); continue; }
     add(`${r.src}|ap|${r.sido}|${r.cls}`, vsAp); add(`${r.src}|ap|*|${r.cls}`, vsAp); add(`${r.src}|ap|${r.sido}|*`, vsAp);
-    add(`o|min|*|${r.cls}`, vsMin); add('o|min|*|*', vsMin);
+    add(`${r.src}|min|*|${r.cls}`, vsMin); add(`${r.src}|min|${r.sido}|${r.cls}`, vsMin); add(`${r.src}|min|*|*`, vsMin);
+    const mp = mktOf(r); if (mp) { add(`mkt|${r.sido}|${r.cls}`, r.win / mp); add(`mkt|*|${r.cls}`, r.win / mp); }
+    addB(`${r.src}|${r.sido}|${r.cls}`, r.bd); addB(`${r.src}|*|${r.cls}`, r.bd);
   }
-  return Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { n: v.length, p25: q(v, .25), p50: q(v, .5), p75: q(v, .75) }]));
+  const out = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { n: v.length, p25: q(v, .25), p50: q(v, .5), p75: q(v, .75) }]));
+  for (const [k, v] of Object.entries(bd)) out['bd|' + k] = { n: v.length, p50: q(v, .5), mean: +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) };
+  return out;
+}
+// 검증: 예전 70% 기록으로 웃돈 비율을 정하고, 최근 30% 낙찰에 그 금액으로 응찰했다면 이겼을 비율
+function backtest(obs) {
+  const out = {}; const groups = {};
+  for (const r of obs) if (r.win && r.min) (groups[r.kind === 'car' ? '자동차' : `${r.src}|${r.cls}`] ||= []).push(r);
+  for (const [k, arr] of Object.entries(groups)) {
+    if (arr.length < 40) continue;
+    arr.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const cut = Math.floor(arr.length * 0.7), train = arr.slice(0, cut).map(vsMinOf).filter(v => v > 0 && v < 5), test = arr.slice(cut);
+    const P = [q(train, .25), q(train, .5), q(train, .75)];
+    out[k] = { n: test.length, from: test[0].date, hit: P.map(p => Math.round(test.filter(r => r.min * p >= r.win).length / test.length * 100)) };
+  }
+  return out;
 }
 
 // ---------- 실행
@@ -309,7 +365,9 @@ let court = { items: [], complete: false, total: 0 };
 if (!SKIP_COURT) { try { court = await collectCourt(); } catch (e) { errors.push('법원경매: ' + e.message); log('법원경매 실패', e.message); } }
 // 법원경매가 실패하면 어제 자료를 그대로 둬요(앱이 비지 않게)
 const courtItems = court.items.length ? court.items : prevCourt;
-if (court.complete && prevCourt.length && court.items.length > prevCourt.length * 0.6) observe(prevCourt, court.items, obs);
+let courtResults = [];
+if (!SKIP_COURT) { try { courtResults = await collectCourtResults(); } catch (e) { errors.push('법원 매각결과: ' + e.message); } }
+obs = obs.filter(r => r.win); // 예전 '사라짐으로 추정한' 기록은 실제 낙찰가가 생겨서 버려요
 
 const onbid = await collectOnbid();
 const prevCar = await readJson('car.json', []), prevObRe = [];
@@ -323,15 +381,24 @@ try { await attachMarket(re); } catch (e) { errors.push('실거래 연결: ' + e
 
 // 낙찰 기록: 공매 결과는 번호+날짜로 중복 제거, 1년 지난 기록은 정리
 const yearAgo = new Date(kstNow().getTime() - 365 * 864e5).toISOString().slice(0, 10);
-const seen = new Set(); obs = [...obs, ...onbid.results].filter(r => { const k = `${r.src}|${r.no}|${r.date}`; if (seen.has(k) || (r.date && r.date < yearAgo)) return false; seen.add(k); return true; });
+const seen = new Set(); obs = [...courtResults, ...onbid.results, ...obs].filter(r => { const k = `${r.src}|${r.no}|${r.date}|${r.win}`; if (seen.has(k) || (r.date && r.date < yearAgo)) return false; seen.add(k); return true; });
+// 낙찰 기록에도 좌표·실거래 시세를 붙여요(비슷한 사례 찾기·시세 대비 낙찰가율)
+const obsRe = obs.filter(r => r.kind === 're' && r.addr);
+await geocode(obsRe.filter(r => !r.lat && r.date >= new Date(kstNow().getTime() - 180 * 864e5).toISOString().slice(0, 10)), geo);
+for (const r of obsRe) { const g = geo[cleanAddr(r.addr)]; if (g) [r.lat, r.lng] = g; }
+try { await attachMarket(obsRe.filter(r => !r.mkt)); } catch (e) { errors.push('낙찰 실거래 연결: ' + e.message); }
 
 const bySido = {}; for (const it of re) (bySido[it.sido] ||= []).push(it);
 for (const [s, arr] of Object.entries(bySido)) { arr.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')); await writeJson(`re/${s}.json`, arr); }
 cars.sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
 await writeJson('car.json', cars);
 await writeJson('obs.json', obs);
-const recent = [...obs].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 600);
-await writeJson('results.json', { stats: buildStats(obs), recent });
+const recent = [...obs].filter(r => r.win).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 600);
+await writeJson('results.json', { stats: buildStats(obs), backtest: backtest(obs), recent });
+// 지역별 최근 180일 낙찰 사례(상세 화면 '비슷한 낙찰 사례'용)
+const halfYear = new Date(kstNow().getTime() - 180 * 864e5).toISOString().slice(0, 10), comps = {};
+for (const r of obs) if (r.kind === 're' && r.win && r.sido && r.date >= halfYear) (comps[r.sido] ||= []).push({ src: r.src, no: r.no, name: r.name, cls: r.cls, use: r.use, ap: r.ap, min: r.min, win: r.win, fail: r.fail, bd: r.bd, date: r.date, lat: r.lat, lng: r.lng, area: r.area, sgg: r.sgg, emd: r.emd, apt: r.mkt?.sure ? r.mkt.apt : undefined, mp: mktOf(r) || undefined });
+for (const [k, v] of Object.entries(comps)) await writeJson(`comps/${k}.json`, v.sort((a, b) => b.date.localeCompare(a.date)));
 await writeJson('geocache.json', geo);
 const meta = {
   updatedAt: kstNow().toISOString().slice(0, 16).replace('T', ' '), sidos: Object.keys(bySido).sort(),
