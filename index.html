@@ -178,6 +178,7 @@ table.st td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right
 .sv .new{font-size:12px;font-weight:800;color:#fff;background:var(--red);border-radius:8px;padding:2px 7px}
 .sbtn{border:0;background:var(--fill);border-radius:10px;height:34px;padding:0 12px;font-size:13px;font-weight:700;color:var(--ink)}
 .sbtn.pri{background:var(--blue);color:#fff}
+details.card summary::-webkit-details-marker{display:none}
 .card.v-go{box-shadow:0 0 0 3px var(--green) inset}
 .card.v-chk{box-shadow:0 0 0 3px var(--gold) inset}
 .card.v-no{box-shadow:0 0 0 3px var(--red) inset}
@@ -730,7 +731,7 @@ async function renderRes() {
     const rate = r.win && r.ap ? Math.round(r.win / r.ap * 100) : r.rAp ? Math.round(r.rAp) : r.rate || 0;
     return `<div class="res"><div class="l"><div>${esc(r.name)}</div><small>${srcName(r.src)} · ${esc(r.cls)} · ${md(r.date)}${r.fail ? ` · 유찰 ${r.fail}회 후` : ''}${r.bd ? ` · 응찰 ${r.bd}명` : ''}</small></div><div class="r"><b class="num">${won(r.win || r.min, 1)}</b><small class="num">${rate ? (r.win ? '감정가 ' : '매각(최저가) ') + rate + '%' : ''}</small></div></div>`;
   }).join('');
-  m.innerHTML = table + `<div id="sim"><div class="sec" style="margin:0 0 10px"><h3>이 앱을 썼다면?</h3><p class="how">계산 중…</p></div></div><div class="sec" style="margin:0"><h3>최근 낙찰 ${re ? '· ' + esc(S.region) : '· 차량'}</h3>${list || '<p class="how">아직 기록이 없어요.</p>'}</div>` + footer();
+  m.innerHTML = `<div id="sim"><div class="sec" style="margin:0 0 10px"><h3>이 앱을 썼다면?</h3><p class="how">계산 중…</p></div></div>` + table + footer();
   renderSim(re ? null : rec);
 }
 
@@ -739,35 +740,54 @@ async function renderRes() {
 function simulate(list) {
   return list.filter(r => r.win && r.min).map((r, i) => {
     const it = { ...r, id: 'SIM' + i + r.no, addr: r.kind === 'car' ? undefined : (r.name || r.addr || '-'), mkt: r.mp ? { sure: true, area: 1, med: r.mp, apt: r.apt } : undefined, note: r.note || '', date: undefined };
-    const x = verdict(it, true), T = recommend(it).T;
-    return { r, v: x.v, why: x.why[0], T, win: T.map(t => t >= r.win) };
+    const x = verdict(it, true), rec = recommend(it), T = rec.T;
+    const win = T.map(t => t >= r.win);
+    // 이 건에서 앱의 방법이 유효했는지
+    let ok, msg;
+    const cost = t => t * (1 + acqTax(t, it).r) + (it.addr ? Math.max(5e5, t * 0.004) : 3e5) + (/아파트|빌라|주택|오피스텔/.test(r.cls) ? 3e6 : 0);
+    const prof = r.mp && win[1] ? (r.mp - cost(T[1])) / cost(T[1]) : null;
+    const gap = Math.round((r.win / T[2] - 1) * 100);
+    if (x.v === 'go') {
+      if (win[1]) { ok = prof == null || prof >= 0 ? 'good' : 'bad'; msg = `평균 금액 ${won(T[1], 1)}으로 낙찰${prof != null ? `, 시세로 팔면 ${prof >= 0 ? '+' : ''}${Math.round(prof * 100)}%` : ''}`; }
+      else if (win[2]) { ok = 'mid'; msg = `적극적 금액 ${won(T[2], 1)}이어야 낙찰 (평균으로는 패찰)`; }
+      else { ok = 'bad'; msg = `추천했지만 실제 낙찰가가 적극적 금액보다 ${gap}% 높았어요`; }
+    } else if (x.v === 'no') {
+      if (r.mp && r.win >= r.mp * 0.9) { ok = 'good'; msg = `피한 게 맞았어요 — 시세의 ${Math.round(r.win / r.mp * 100)}%에 낙찰됐어요`; }
+      else if (/권리 위험/.test(x.why[0])) { ok = 'good'; msg = `권리 위험으로 피했어요 — 낙찰자가 떠안은 부담은 알 수 없어요`; }
+      else if (r.mp) { ok = 'bad'; msg = `피했지만 시세의 ${Math.round(r.win / r.mp * 100)}%에 낙찰 — 기회였을 수 있어요`; }
+      else { ok = 'mid'; msg = '피했어요 (시세 자료가 없어 맞았는지 판단 불가)'; }
+    } else {
+      ok = 'mid'; msg = win[1] ? `평균 금액 ${won(T[1], 1)}이면 낙찰` : win[2] ? `적극적 금액 ${won(T[2], 1)}이면 낙찰` : `적극적 금액보다 ${gap}% 높게 낙찰`;
+    }
+    return { r, v: x.v, why: x.why, T, win, ok, msg, prof };
   });
 }
+const SIMF = { v: '' };
 async function renderSim(carList) {
   const box = $('#sim'); if (!box) return;
   let list = carList;
   if (!list) { try { COMPS[S.region] ||= await getJSON(`comps/${S.region}.json`); list = COMPS[S.region].map(x => ({ ...x, kind: 're', sido: S.region })); } catch { list = []; } }
   if (S.gu) list = list.filter(x => guOf({ ...x, addr: x.name, _gu: undefined }) === S.gu);
-  const sim = simulate(list);
-  if (sim.length < 5) { box.innerHTML = `<div class="sec" style="margin:0 0 10px"><h3>이 앱을 썼다면?</h3><p class="how">비교할 낙찰 기록이 아직 적어요(${sim.length}건). 매일 쌓여요.</p></div>`; return; }
-  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-  const grp = v => sim.filter(x => x.v === v);
-  const go = grp('go'), chk = grp('chk'), no = grp('no');
-  const tierWin = i => pct(sim.filter(x => x.win[i]).length, sim.length);
-  const goWin = go.filter(x => x.win[1]);
-  const goProfit = goWin.filter(x => x.r.mp).map(x => { const it = { ...x.r, addr: x.r.name, mkt: { sure: true, area: 1, med: x.r.mp } }; const cost = x.T[1] * (1 + acqTax(x.T[1], it).r) + Math.max(5e5, x.T[1] * 0.004) + (/아파트|빌라|주택|오피스텔/.test(x.r.cls) ? 3e6 : 0); return (x.r.mp - cost) / cost; });
-  const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
-  const noAvgAp = avg(no.filter(x => x.r.ap).map(x => x.r.win / x.r.ap));
-  const row = (lab, val, sub) => `<div class="crow"><span>${lab}${sub ? `<br><small style="color:var(--sub);font-weight:400">${sub}</small>` : ''}</span><b>${val}</b></div>`;
-  const items = sim.slice(0, 60).map(x => `<div class="res"><div class="l"><div>${esc(x.r.name)}</div><small><span class="bdg" style="background:${{ go: 'var(--green)', chk: 'var(--gold)', no: 'var(--red)' }[x.v]};color:#fff">${V_LABEL[x.v]}</span> ${md(x.r.date)} · 앱 평균 ${won(x.T[1], 1)} → <b style="color:${x.win[1] ? 'var(--green)' : 'var(--red)'}">${x.win[1] ? '낙찰' : x.win[2] ? '적극적이면 낙찰' : '패찰'}</b></small></div><div class="r"><b class="num">${won(x.r.win, 1)}</b><small class="num">실제 낙찰가</small></div></div>`).join('');
-  box.innerHTML = `<div class="sec" style="margin:0 0 10px"><h3>이 앱을 썼다면? <small style="font-weight:500;color:var(--sub);font-size:12.5px">${carList ? '최근 차량' : `최근 180일 ${esc(S.region)}${S.gu ? ' ' + esc(S.gu) : ''}`} 낙찰 ${sim.length}건</small></h3>
-    ${row('앱이 "추천"한 물건', `${go.length}건`, go.length ? `평균 금액으로 응찰했다면 ${goWin.length}건 낙찰(${pct(goWin.length, go.length)}%)` : '')}
-    ${goProfit.length ? row('추천 물건 낙찰 시 예상 이익', `${avg(goProfit) >= 0 ? '+' : ''}${Math.round(avg(goProfit) * 100)}%`, `시세로 판다고 보고 세금·부대비용 뺀 값 (${goProfit.length}건 평균)`) : ''}
-    ${row('"검토"한 물건', `${chk.length}건`)}
-    ${row('"비추천"으로 피한 물건', `${no.length}건`, no.length && noAvgAp ? `실제로는 감정가의 평균 ${Math.round(noAvgAp * 100)}%에 낙찰됐어요` : '')}
-    ${row('추천 금액별 낙찰 확률', `${tierWin(0)}% · ${tierWin(1)}% · ${tierWin(2)}%`, '보수적 · 평균 · 적극적, 전체 기록 기준')}
-    <details class="how" style="margin-top:8px"><summary style="font-weight:700;color:var(--ink);cursor:pointer">물건별로 보기</summary>${items}</details>
-    <p class="how">지난 낙찰 하나하나에 지금의 판단 기준과 추천 금액을 그대로 적용해 본 결과예요. 지금 통계에는 이 낙찰들도 들어 있어서 실제보다 조금 좋게 나올 수 있어요. 권리 판단은 법원 비고 기준이에요.</p></div>`;
+  const all = simulate(list);
+  const sim = SIMF.v ? all.filter(x => x.v === SIMF.v) : all;
+  const cnt = k => all.filter(x => x.ok === k).length;
+  const icon = { good: '✅', mid: '➖', bad: '❌' }, vc = { go: 'var(--green)', chk: 'var(--gold)', no: 'var(--red)' };
+  const tiers = x => ['보수', '평균', '적극'].map((l, i) => `<span style="color:${x.win[i] ? 'var(--green)' : 'var(--mute)'}">${l} ${won(x.T[i], 1)} ${x.win[i] ? '✓' : '✗'}</span>`).join(' · ');
+  const card = x => `<details class="card ${vCls(x.v)}" style="padding:14px"><summary style="list-style:none;cursor:pointer">
+      <div class="ctop"><span class="bdg" style="background:${vc[x.v]};color:#fff">앱 판단: ${V_LABEL[x.v]}</span><span class="bdg">${esc(x.r.cls)}</span>${x.r.fail ? `<span class="bdg">유찰 ${x.r.fail}회</span>` : ''}<span class="dday">${md(x.r.date)} 낙찰</span></div>
+      <div class="addr" style="font-size:14px">${esc(x.r.name)}</div>
+      <div class="prow" style="margin-top:6px"><span class="min num" style="font-size:17px">${won(x.r.win)}</span><span class="rate num" style="font-size:13px">실제 낙찰가${x.r.ap ? ` · 감정가 ${Math.round(x.r.win / x.r.ap * 100)}%` : ''}${x.r.mp ? ` · 시세 ${Math.round(x.r.win / x.r.mp * 100)}%` : ''}</span></div>
+      <div class="vt" style="font-size:13.5px;color:var(--ink);font-weight:600">${icon[x.ok]} ${esc(x.msg)}</div></summary>
+      <div class="how" style="margin-top:8px">앱 추천: ${tiers(x)}<br>최저가 ${won(x.r.min, 1)}${x.r.mp ? ` · 시세 ${won(x.r.mp, 1)}` : ''}${x.r.bd ? ` · 응찰 ${x.r.bd}명` : ''}<br>판단 이유: ${x.why.map(esc).join(' / ')}</div></details>`;
+  const chip = (v, l) => `<button class="fc" data-simv="${v}" aria-pressed="${SIMF.v === v}">${l}</button>`;
+  box.innerHTML = `<div class="sec" style="margin:0 0 10px"><h3>이 앱을 썼다면? — 건별 검증</h3>
+    <p class="how" style="margin:0 0 8px">${carList ? '최근 차량' : `최근 180일 ${esc(S.region)}${S.gu ? ' ' + esc(S.gu) : ''}`} 낙찰 ${all.length}건에 지금의 판단과 추천 금액을 하나씩 적용했어요. ✅ 맞았음 ${cnt('good')} · ➖ 애매 ${cnt('mid')} · ❌ 틀렸음 ${cnt('bad')}</p>
+    <div class="filt" style="padding:0 0 4px">${chip('', '전체')}${chip('go', '추천했던 건')}${chip('no', '비추천했던 건')}${chip('chk', '검토')}</div></div>
+    <div class="list" id="simlist">${sim.slice(0, SIMF.n || 30).map(card).join('') || '<p class="empty">해당하는 기록이 없어요</p>'}</div>
+    ${sim.length > (SIMF.n || 30) ? '<button class="more" id="simmore">더 보기</button>' : ''}
+    <p class="note">카드를 누르면 앱이 추천했던 세 금액(✓ 이겼음 ✗ 졌음)과 판단 이유가 나와요. 지금 통계에는 이 낙찰들도 들어 있어서 실제보다 조금 좋게 나올 수 있어요.</p>`;
+  box.querySelectorAll('[data-simv]').forEach(b => b.onclick = () => { SIMF.v = b.dataset.simv; SIMF.n = 30; renderSim(carList); });
+  const mo = $('#simmore'); if (mo) mo.onclick = () => { SIMF.n = (SIMF.n || 30) + 30; renderSim(carList); };
 }
 
 // ===== 관심 =====
