@@ -162,27 +162,39 @@ function dedupe(items) { // 같은 물건의 여러 공매조건 중 가장 빠�
 async function collectOnbid() {
   const out = { re: [], car: [], results: [] };
   if (!KEY) { errors.push('DATA_GO_KR_KEY 비밀값이 없어 온비드는 건너뛰었어요'); return out; }
-  const base = { prptDivCd: '0007,0005', pvctTrgtYn: 'N' };
-  try { const raw = await obAll('OnbidRlstListSrvc2', 'getRlstCltrList2', base); debug.onbidReSample = raw.slice(0, 2); out.re = dedupe(raw.map(obRe).filter(x => x.sido)); log(`온비드 부동산 ${out.re.length}건`); }
+  // 재산유형: 넓게 먼저 시도하고, 안 되면 기존 두 가지(0007·0005)로
+  const WIDE = '0001,0002,0003,0004,0005,0006,0007,0008,0009,0010', NARROW = '0007,0005';
+  async function listAll(svc, op) {
+    try { const a = await obAll(svc, op, { prptDivCd: WIDE, pvctTrgtYn: 'N' }); if (a.length) return a; } catch (e) { if (/활용신청|한도/.test(e.message)) throw e; debug[svc + 'Wide'] = e.message; }
+    return obAll(svc, op, { prptDivCd: NARROW, pvctTrgtYn: 'N' });
+  }
+  try { const raw = await listAll('OnbidRlstListSrvc2', 'getRlstCltrList2'); debug.onbidReSample = raw.slice(0, 2); out.re = dedupe(raw.map(obRe).filter(x => x.sido)); log(`온비드 부동산 ${out.re.length}건`); }
   catch (e) { errors.push('온비드 부동산: ' + e.message); }
-  try { const raw = await obAll('OnbidCarListSrvc2', 'getCarCltrList2', base); debug.onbidCarSample = raw.slice(0, 2); out.car = dedupe(raw.map(obCar)); log(`온비드 차량 ${out.car.length}건`); }
+  try { const raw = await listAll('OnbidCarListSrvc2', 'getCarCltrList2'); debug.onbidCarSample = raw.slice(0, 2); out.car = dedupe(raw.map(obCar)); log(`온비드 차량 ${out.car.length}건`); }
   catch (e) { errors.push('온비드 차량: ' + e.message); }
-  // 입찰결과: 최근 90일. 코드값은 문서마다 달라 가능한 조합을 시험해 보고 기록해요.
+  // 입찰결과: 최근 90일. 물건유형 0001=부동산, 0002·0003=동산(자동차 포함) — 대분류 이름으로 다시 걸러요.
   const now = kstNow(), s = ymd(new Date(now.getTime() - 90 * 864e5)), e = ymd(new Date(now.getTime() - 864e5));
   debug.resultTries = [];
-  for (const [kind, cltrTypeCd] of [['re', '0001'], ['car', '0003'], ['car', '0002'], ['re', '01'], ['car', '03']]) {
-    if (out.results.some(r => r.kind === kind)) continue;
-    try {
-      const raw = await obAll('OnbidCltrBidRsltListSrvc2', 'getCltrBidRsltList2', { cltrTypeCd, prptDivCd: '0007,0005', opbdDtStart: s, opbdDtEnd: e }, 30);
-      debug.resultTries.push({ kind, cltrTypeCd, n: raw.length, sample: raw.slice(0, 2) });
-      for (const o of raw) {
-        const ap = num(o.apslEvlAmt), win = num(pick(o, 'scfbAmt', 'sccsBidAmt', 'scsbidAmt', 'bidPrc', 'sbidAmt')), min = num(pick(o, 'lowstBidPrc', 'lowstBidPrcIndctCont', 'frstBidPrc'));
-        const st = pick(o, 'pbctStatNm', 'bidRsltNm', 'pbctStatCd');
-        if (!win || !(String(st).includes('낙찰') || st === '0010' || !st)) continue;
-        const name = (pick(o, 'onbidCltrNm', 'cltrNm') + '').trim(), use = pick(o, 'cltrUsgSclsCtgrNm', 'cltrUsgMclsCtgrNm', 'cltrUsgLclsCtgrNm');
-        out.results.push({ kind, src: 'o', no: String(o.cltrMngNo || ''), name, sido: sidoOf(o.lctnSdnm, name), cls: kind === 'car' ? '자동차' : cls(use), use, ap, min, win, date: iso(pick(o, 'opbdDt', 'pbctOpbdDt', 'cltrOpbdDt')), yr: String(o.yrmdl || '').slice(0, 4), fail: num(o.usbdNft) });
-      }
-    } catch (err) { debug.resultTries.push({ kind, cltrTypeCd, error: err.message }); if (/활용신청|한도/.test(err.message)) { errors.push('온비드 입찰결과: ' + err.message); break; } }
+  const seenR = new Set();
+  for (const cltrTypeCd of ['0001', '0002', '0003']) {
+    let raw = [];
+    for (const prpt of [WIDE, NARROW]) {
+      try { raw = await obAll('OnbidCltrBidRsltListSrvc2', 'getCltrBidRsltList2', { cltrTypeCd, prptDivCd: prpt, opbdDtStart: s, opbdDtEnd: e, numOfRows: '5000' }, 20); break; }
+      catch (err) { debug.resultTries.push({ cltrTypeCd, prpt, error: err.message }); if (/활용신청|한도/.test(err.message)) { errors.push('온비드 입찰결과: ' + err.message); break; } }
+    }
+    debug.resultTries.push({ cltrTypeCd, n: raw.length, cats: [...new Set(raw.map(o => o.cltrUsgLclsCtgrNm))].slice(0, 10) });
+    for (const o of raw) {
+      const big = o.cltrUsgLclsCtgrNm || '';
+      const kind = big === '부동산' ? 're' : big === '자동차' ? 'car' : '';
+      if (!kind || o.dspsMthodNm !== '매각') continue;                       // 임대·기타 동산은 빼요
+      if (!(o.pbctStatCd === '0010' || String(o.pbctStatNm).includes('낙찰'))) continue;
+      const win = num(o.scfbAmt); if (!win) continue;
+      const k = `${o.cltrMngNo}|${o.cltrOpbdDt}`; if (seenR.has(k)) continue; seenR.add(k);
+      const ap = num(o.apslEvlAmt), min = num(o.lowstBidPrcIndctCont);
+      const name = (o.onbidCltrNm || '').trim(), use = pick(o, 'cltrUsgSclsCtgrNm', 'cltrUsgMclsCtgrNm');
+      const rAp = +o.apslPrcCtrsScfbPrcRto || 0, rMin = +o.lowstBidCtrsScfbPrcRto || 0;
+      out.results.push({ kind, src: 'o', no: String(o.cltrMngNo || ''), name: kind === 'car' ? (name || [o.cltrMkrNm, o.carMdlNm].filter(Boolean).join(' ')) : name, sido: sidoOf('', name), cls: kind === 'car' ? '자동차' : cls(use), use, ap, min, win, rAp, rMin, date: iso(o.cltrOpbdDt), yr: String(o.yrmdl || '').slice(0, 4), fail: num(o.usbdNft) });
+    }
   }
   log(`온비드 낙찰결과 ${out.results.length}건`);
   return out;
@@ -226,8 +238,8 @@ function buildStats(obs) {
   const g = {}; const add = (k, v) => { if (v > 0 && v < 5) (g[k] ||= []).push(v); };
   const ageB = yr => { const a = +TODAY.slice(0, 4) - +yr; return !yr ? '?' : a <= 3 ? '0-3' : a <= 7 ? '4-7' : a <= 12 ? '8-12' : '13+'; };
   for (const r of obs) {
-    const vsAp = r.src === 'c' ? r.rate / 100 : (r.ap ? r.win / r.ap : 0); // 법원: 매각된 회차 최저가율(하한), 공매: 실제 낙찰가율
-    const vsMin = r.src === 'o' && r.min ? r.win / r.min : 0;
+    const vsAp = r.src === 'c' ? r.rate / 100 : (r.rAp ? r.rAp / 100 : r.ap ? r.win / r.ap : 0); // 법원: 매각된 회차 최저가율(하한), 공매: 실제 낙찰가율
+    const vsMin = r.src !== 'o' ? 0 : r.rMin ? r.rMin / 100 : r.min ? r.win / r.min : 0;
     if (r.kind === 'car') { add(`car|ap|${ageB(r.yr)}`, vsAp); add('car|ap|*', vsAp); add('car|min|*', vsMin); continue; }
     add(`${r.src}|ap|${r.sido}|${r.cls}`, vsAp); add(`${r.src}|ap|*|${r.cls}`, vsAp); add(`${r.src}|ap|${r.sido}|*`, vsAp);
     add(`o|min|*|${r.cls}`, vsMin); add('o|min|*|*', vsMin);
@@ -240,7 +252,7 @@ await fs.mkdir(OUT, { recursive: true });
 const prevMeta = await readJson('meta.json', { sidos: [] });
 const prevCourt = []; for (const s of prevMeta.sidos || []) prevCourt.push(...(await readJson(`re/${s}.json`, [])).filter(x => x.src === 'c'));
 const geo = await readJson('geocache.json', {});
-let obs = await readJson('obs.json', []);
+let obs = (await readJson('obs.json', [])).filter(r => r.src === 'c' || 'rAp' in r); // 첫 실행 때 잘못 섞인 공매 결과는 버려요
 
 let court = { items: [], complete: false, total: 0 };
 if (!SKIP_COURT) { try { court = await collectCourt(); } catch (e) { errors.push('법원경매: ' + e.message); log('법원경매 실패', e.message); } }

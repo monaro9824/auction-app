@@ -457,7 +457,7 @@ async function renderRes() {
     table = `<div class="sec" style="margin:0 0 10px"><h3>연식별 낙찰가율 (감정가 대비, 중간값)</h3>${rows ? `<table class="st"><thead><tr><th>연식</th><th>낙찰가율</th><th>건수</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="how">아직 쌓인 기록이 없어요.</p>'}${p ? `<p class="how">차량은 보통 최저가보다 <b>${Math.round((p.p50 - 1) * 100)}%</b> 높게 낙찰돼요 (중간값, ${p.n}건).</p>` : ''}</div>`;
   }
   const list = rec.slice(0, 100).map(r => {
-    const rate = r.src === 'c' ? r.rate : r.ap ? Math.round(r.win / r.ap * 100) : 0;
+    const rate = r.src === 'c' ? r.rate : r.rAp ? Math.round(r.rAp) : r.ap ? Math.round(r.win / r.ap * 100) : 0;
     return `<div class="res"><div class="l"><div>${esc(r.name)}</div><small>${srcName(r.src)} · ${esc(r.cls)} · ${md(r.date)}${r.fail ? ` · 유찰 ${r.fail}회 후` : ''}</small></div><div class="r"><b class="num">${won(r.src === 'c' ? r.min : r.win, 1)}</b><small class="num">${r.src === 'c' ? '매각(최저가) ' : ''}${rate ? rate + '%' : ''}</small></div></div>`;
   }).join('');
   m.innerHTML = table + `<div class="sec" style="margin:0"><h3>최근 낙찰 ${re ? '· ' + esc(S.region) : '· 차량'}</h3>${list || '<p class="how">아직 기록이 없어요.</p>'}</div>` + footer();
