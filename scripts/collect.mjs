@@ -134,7 +134,7 @@ async function collectCourtResults() {
     const g = r.groupmaemulser || r.docid; if (seenG.has(g)) continue; seenG.add(g);  // 일괄매각은 한 번만
     const addr = (r.printSt || '').replace(/\s+/g, ' ').trim(), use = r.dspslUsgNm || '';
     out.push({ kind: 're', src: 'c', no: r.srnSaNo || '', org: r.jiwonNm || '', name: addr, addr, sido: sidoOf(r.hjguSido, addr), sgg: r.hjguSigu || '', emd: r.hjguDong || '', cls: cls(use), use,
-      ap: num(r.gamevalAmt), min: num(r.minmaePrice), win, fail: num(r.yuchalCnt), date: iso(r.maeGiil), area: String(r.pjbBuldList || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) });
+      ap: num(r.gamevalAmt), min: num(r.minmaePrice), win, fail: num(r.yuchalCnt), date: iso(r.maeGiil), note: (r.mulBigo || '').replace(/\s+/g, ' ').trim().slice(0, 200), area: String(r.pjbBuldList || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) });
   }
   log(`법원경매 매각결과 ${rows.length}건 중 매각 ${out.length}건`);
   return out;
@@ -397,7 +397,7 @@ const recent = [...obs].filter(r => r.win).sort((a, b) => (b.date || '').localeC
 await writeJson('results.json', { stats: buildStats(obs), backtest: backtest(obs), recent });
 // 지역별 최근 180일 낙찰 사례(상세 화면 '비슷한 낙찰 사례'용)
 const halfYear = new Date(kstNow().getTime() - 180 * 864e5).toISOString().slice(0, 10), comps = {};
-for (const r of obs) if (r.kind === 're' && r.win && r.sido && r.date >= halfYear) (comps[r.sido] ||= []).push({ src: r.src, no: r.no, name: r.name, cls: r.cls, use: r.use, ap: r.ap, min: r.min, win: r.win, fail: r.fail, bd: r.bd, date: r.date, lat: r.lat, lng: r.lng, area: r.area, sgg: r.sgg, emd: r.emd, apt: r.mkt?.sure ? r.mkt.apt : undefined, mp: mktOf(r) || undefined });
+for (const r of obs) if (r.kind === 're' && r.win && r.sido && r.date >= halfYear) (comps[r.sido] ||= []).push({ src: r.src, no: r.no, name: r.name, cls: r.cls, use: r.use, ap: r.ap, min: r.min, win: r.win, fail: r.fail, bd: r.bd, date: r.date, lat: r.lat, lng: r.lng, area: r.area, sgg: r.sgg, emd: r.emd, note: r.note || undefined, apt: r.mkt?.sure ? r.mkt.apt : undefined, mp: mktOf(r) || undefined });
 for (const [k, v] of Object.entries(comps)) await writeJson(`comps/${k}.json`, v.sort((a, b) => b.date.localeCompare(a.date)));
 await writeJson('geocache.json', geo);
 const meta = {
