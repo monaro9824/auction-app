@@ -1,0 +1,56 @@
+name: 경매 데이터 업데이트
+
+# 데이터는 배포되지 않는 'data' 브랜치에 커밋 1개로만 보관해요(저장소가 커지지 않게).
+# 앱은 raw.githubusercontent.com 에서 바로 읽으므로 Netlify 재배포가 필요 없어요.
+on:
+  schedule:
+    - cron: '17 21 * * *'   # 매일 한국 시간 06:17
+    - cron: '17 9 * * *'    # 매일 한국 시간 18:17 (아침 회차가 실패했을 때 대비)
+  workflow_dispatch:
+    inputs:
+      skip_court:
+        description: '법원경매 건너뛰기 (1이면 예, 시험용)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: data 브랜치 가져오기
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth=1 origin data
+            git worktree add --detach store FETCH_HEAD
+          else
+            git worktree add --detach store
+            (cd store && git rm -rfq . && mkdir -p data)
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 경매 데이터 받기
+        run: node scripts/collect.mjs
+        env:
+          DATA_DIR: store/data
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+          SKIP_COURT: ${{ github.event.inputs.skip_court }}
+      - name: data 브랜치에 올리기
+        run: |
+          cd store
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan snapshot
+          git add -A data
+          git commit -q -m "data: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') 경매 업데이트"
+          git push -f origin snapshot:data

@@ -1,0 +1,16 @@
+{
+  "name": "경매모아 · 부동산·차량 경매",
+  "short_name": "경매모아",
+  "description": "법원경매·온비드 공매의 부동산·차량 물건과 낙찰 통계",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

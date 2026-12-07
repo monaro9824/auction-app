@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>경매모아 · 부동산·차량 경매</title>
+<meta name="description" content="법원경매와 온비드 공매의 부동산·차량 물건을 한 곳에서 보고, 낙찰 통계로 응찰금액을 가늠해요">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="경매모아">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* VOICE: 토스처럼 담백하게 — 숫자(최저가·날짜)가 주인공
+   COLOUR: 흰 카드, 토스 블루 #3182F6 = 법원경매, 초록 #00B386 = 공매, 빨강은 주의 표시에만 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#101113);--card:light-dark(#fff,#1d1f23);--ink:light-dark(#191f28,#eceef1);--sub:light-dark(#6b7684,#9aa3ae);--mute:light-dark(#b0b8c1,#5a626c);--line:light-dark(#eef0f3,#2c2f35);--fill:light-dark(#f2f4f6,#2a2d33);--blue:#3182f6;--blue2:light-dark(#e8f3ff,#1c2c45);--green:#00a37a;--green2:light-dark(#e3f7f0,#16302a);--red:#f04452;--red2:light-dark(#ffeef0,#3a1d21);--gold:#ff9f0a;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.02em}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+.wrap{max-width:720px;margin:0 auto}
+
+/* 상단 */
+header{position:sticky;top:0;z-index:20;background:var(--bg);padding:calc(var(--st) + 10px) 16px 0}
+.hrow{display:flex;align-items:center;gap:8px;height:44px}
+.logo{font-size:20px;font-weight:800;letter-spacing:-.03em}
+.logo i{font-style:normal;color:var(--blue)}
+.rg{margin-left:auto;border:0;background:var(--card);border-radius:12px;height:38px;padding:0 30px 0 12px;font-weight:700;font-size:15px;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 15px) 17px,calc(100% - 10px) 17px;background-size:5px 5px;background-repeat:no-repeat;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--fill);border-radius:14px;padding:4px;margin:8px 0 10px}
+.seg button{border:0;background:none;height:42px;border-radius:11px;font-size:16px;font-weight:700;color:var(--sub);display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.srch{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;height:46px;padding:0 12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.srch svg{flex:none;color:var(--mute)}
+.srch input{flex:1;border:0;background:none;height:44px;font-size:16px}
+.srch input:focus{outline:none}
+.srch input::placeholder{color:var(--mute)}
+.filt{display:flex;gap:6px;overflow-x:auto;padding:10px 0;scrollbar-width:none;align-items:center}
+.filt::-webkit-scrollbar{display:none}
+.fc{flex:none;border:0;background:var(--card);border-radius:10px;min-height:34px;padding:0 12px;font-size:13.5px;font-weight:600;color:var(--sub);box-shadow:0 0 0 1px var(--line) inset}
+.fc[aria-pressed=true]{background:var(--blue2);color:var(--blue);box-shadow:none}
+.fsel{flex:none;border:0;background:var(--card);border-radius:10px;height:34px;padding:0 8px;font-size:13.5px;font-weight:600;color:var(--sub);box-shadow:0 0 0 1px var(--line) inset}
+.fsel.on{background:var(--blue2);color:var(--blue);box-shadow:none}
+.sep{flex:none;width:1px;height:18px;background:var(--line);margin:0 2px}
+
+/* 본문 */
+main{padding:4px 16px calc(var(--sb) + 90px)}
+.summary{display:flex;align-items:center;justify-content:space-between;font-size:13.5px;color:var(--sub);padding:2px 2px 10px}
+.summary b{color:var(--ink)}
+.summary select{border:0;background:none;font-size:13.5px;font-weight:600;color:var(--sub)}
+.list{display:grid;gap:10px}
+.card{display:block;width:100%;text-align:left;border:0;background:var(--card);border-radius:18px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card:active{transform:scale(.99)}
+.ctop{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.bdg{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--fill);color:var(--sub)}
+.bdg.c{background:var(--blue2);color:var(--blue)}
+.bdg.o{background:var(--green2);color:var(--green)}
+.bdg.w{background:var(--red2);color:var(--red)}
+.dday{margin-left:auto;font-size:12.5px;font-weight:700;color:var(--sub)}
+.dday.soon{color:var(--red)}
+.addr{font-size:15px;font-weight:600;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.prow{display:flex;align-items:baseline;gap:8px;margin-top:8px;flex-wrap:wrap}
+.min{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.rate{font-size:14px;font-weight:700;color:var(--blue)}
+.ap{font-size:13px;color:var(--sub);margin-left:auto}
+.star{color:var(--gold)}
+.car{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:start}
+.car img,.car .noimg{width:96px;height:72px;border-radius:12px;object-fit:cover;background:var(--fill);display:block}
+.spec{font-size:12.5px;color:var(--sub);margin-top:2px}
+.more{display:block;width:100%;border:0;background:var(--card);border-radius:14px;height:48px;margin-top:10px;font-weight:700;color:var(--blue)}
+.empty{text-align:center;color:var(--sub);padding:48px 16px;font-size:15px}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+.note{font-size:12.5px;color:var(--sub);line-height:1.55;padding:14px 4px}
+.banner{background:var(--card);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--sub);margin-bottom:10px;line-height:1.5}
+.banner b{color:var(--ink)}
+.banner.warn{background:var(--red2);color:var(--ink)}
+
+/* 하단 탭 */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--sb)}
+nav.tabs .in{max-width:720px;margin:0 auto;display:flex}
+nav.tabs button{flex:1;border:0;background:none;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--mute)}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button[aria-current=page]{color:var(--ink)}
+nav.tabs button[hidden]{display:none}
+
+/* 지도 */
+#mapv{position:fixed;left:0;right:0;bottom:calc(58px + var(--sb));z-index:5;background:#eceef1}
+.pin{font-family:"Pretendard Variable",Pretendard,sans-serif;background:#fff;color:#191f28;border-radius:10px;padding:3px 8px 4px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.1),0 4px 12px rgba(0,25,60,.14);cursor:pointer;position:relative;line-height:1.2;font-size:12.5px;font-weight:800;border:2px solid #3182f6}
+.pin.o{border-color:#00a37a}
+.pin::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:inherit}
+.mapmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#6b7684;font-size:15px}
+.maphint{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;background:var(--card);color:var(--ink);border-radius:20px;padding:6px 14px;font-size:13px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.15);white-space:nowrap}
+
+/* 상세 시트 */
+.sheet{position:fixed;inset:0;z-index:50;display:none}
+.sheet.show{display:block}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+.panel{position:absolute;left:0;right:0;bottom:0;max-height:92vh;max-width:720px;margin:0 auto;background:var(--bg);border-radius:22px 22px 0 0;overflow:auto;padding:0 0 calc(var(--sb) + 20px);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.5}}
+.phead{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:8px;padding:14px 16px 10px}
+.phead .x{margin-left:auto;border:0;background:var(--fill);width:36px;height:36px;border-radius:50%;font-size:18px;color:var(--sub)}
+.sec{background:var(--card);border-radius:18px;margin:0 12px 10px;padding:16px}
+.sec h3{font-size:15px;margin-bottom:10px}
+.big{font-size:28px;font-weight:800;letter-spacing:-.03em}
+.kv{display:grid;grid-template-columns:88px 1fr;gap:8px 12px;font-size:14px}
+.kv dt{color:var(--sub)}
+.kv dd{margin:0;font-weight:500;word-break:keep-all;overflow-wrap:anywhere}
+.bar{height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 12px 10px}
+.btn{border:0;border-radius:14px;height:50px;font-weight:700;font-size:15px;background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn.pri{background:var(--blue);color:#fff}
+.btn.on{background:#fff4e0;color:#c77700}
+.risk{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tier{background:var(--fill);border-radius:14px;padding:12px 10px;text-align:center}
+.tier small{display:block;font-size:12px;color:var(--sub);font-weight:600}
+.tier b{display:block;font-size:15px;font-weight:800;letter-spacing:-.02em;margin:2px 0}
+.tier span{font-size:12px;color:var(--sub)}
+.tier.mid{background:var(--blue2)}
+.tier.mid b{color:var(--blue)}
+.mkt{display:flex;align-items:center;gap:8px;margin-top:12px;background:var(--fill);border-radius:12px;padding:0 12px}
+.mkt label{font-size:13.5px;color:var(--sub);flex:none}
+.mkt input{flex:1;border:0;background:none;height:44px;text-align:right;font-weight:700;font-size:16px}
+.mkt input:focus{outline:none}
+.how{font-size:12.5px;color:var(--sub);line-height:1.6;margin-top:10px}
+.how li{margin:2px 0}
+.how ul{margin:4px 0 0;padding-left:18px}
+
+/* 낙찰결과 */
+table.st{width:100%;border-collapse:collapse;font-size:14px}
+table.st th{font-size:12px;color:var(--sub);font-weight:600;text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+table.st th:first-child,table.st td:first-child{text-align:left}
+table.st td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right}
+.res{display:flex;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.res:last-child{border-bottom:0}
+.res .l{flex:1}
+.res .l div{font-size:14px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.res .l small{font-size:12px;color:var(--sub)}
+.res .r{text-align:right}
+.res .r b{display:block;font-size:15px}
+.res .r small{font-size:12px;color:var(--blue);font-weight:700}
+.toast{position:fixed;left:50%;bottom:calc(80px + var(--sb));transform:translateX(-50%);background:#191f28;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="hrow">
+    <h1 class="logo">경매<i>모아</i></h1>
+    <select class="rg" id="region" aria-label="지역"></select>
+  </div>
+  <div class="seg" role="tablist" aria-label="물건 종류">
+    <button role="tab" id="t-re" aria-selected="true">🏠 부동산</button>
+    <button role="tab" id="t-car" aria-selected="false">🚗 차량</button>
+  </div>
+  <div class="srch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="주소·사건번호로 찾기" autocomplete="off"></div>
+  <div class="filt" id="filt"></div>
+</div></header>
+
+<main class="wrap" id="main"></main>
+<div id="mapv" hidden><div class="mapmsg">지도 불러오는 중…</div></div>
+
+<nav class="tabs"><div class="in">
+  <button data-v="list" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>물건</button>
+  <button data-v="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>지도</button>
+  <button data-v="res"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>낙찰결과</button>
+  <button data-v="fav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>관심</button>
+</div></nav>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title"><div class="dim" data-close></div><div class="panel" id="panel"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// ===== 설정 =====
+const REPO = 'monaro9824/auction-app';          // GitHub 저장소 (데이터는 data 브랜치)
+const KAKAO_KEY = 'b22ee83e593e0a77bdf0c9e3fc243cbc'; // 카카오 JavaScript 키 (사이트 도메인 등록 필요)
+const DATA_BASES = [`https://raw.githubusercontent.com/${REPO}/data/data/`, 'data/'];
+const SIDO_ORDER = ['세종','대전','충북','충남','서울','경기','인천','강원','부산','대구','광주','울산','경북','경남','전북','전남','제주'];
+const CLS = ['아파트','빌라','주택','오피스텔','상가·건물','토지','기타'];
+const RISK = ['유치권','법정지상권','분묘기지권','선순위','대항력','지분','위반건축물','토지별도등기','대지권미등기','대지권 없음','재매각','특별매각조건','농지취득자격','맹지','전세권','가처분','공유자우선매수','건물만','토지만','예고등기','제시외'];
+
+// ===== 상태 =====
+const $ = s => document.querySelector(s);
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const S = {
+  kind: LS.get('kind', 're'), view: 'list', region: LS.get('region', ''), q: '', shown: 40,
+  f: { src: 'all', cls: [], fail: 0, price: 0, due: 0, sort: 'date', yr: 0, fuel: '' },
+  meta: null, base: null, re: {}, car: null, res: null, fav: LS.get('fav', {}),
+};
+const today = (() => { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); })();
+
+// ===== 유틸 =====
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function won(n, short) {
+  n = Math.round(n || 0); if (!n) return '-';
+  const eok = Math.floor(n / 1e8), man = Math.round((n % 1e8) / 1e4);
+  if (short) return eok ? (eok + (n % 1e8 >= 1e7 ? '.' + Math.floor((n % 1e8) / 1e7) : '')) + '억' : Math.round(n / 1e4).toLocaleString() + '만';
+  if (eok) return `${eok}억${man ? ' ' + man.toLocaleString() + '만' : ''}원`;
+  return n >= 1e4 ? `${Math.round(n / 1e4).toLocaleString()}만원` : `${n.toLocaleString()}원`;
+}
+function dday(d) {
+  if (!d) return { t: '일정 미정', soon: false };
+  const diff = Math.round((new Date(d) - new Date(today)) / 864e5);
+  return { t: diff === 0 ? '오늘' : diff < 0 ? '지남' : `D-${diff}`, soon: diff >= 0 && diff <= 3, diff };
+}
+const wonMid = n => { n = Math.round(n || 0); const e = Math.floor(n / 1e8), m = Math.round((n % 1e8) / 1e4); return e ? `${e}억${m ? ' ' + m.toLocaleString() + '만' : ''}` : `${m.toLocaleString()}만`; };
+const md = d => d ? `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일` : '';
+const srcName = s => s === 'c' ? '법원경매' : '공매';
+const risks = it => RISK.filter(r => (it.note || '').includes(r) || (it.area || '').includes(r));
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800); }
+
+// ===== 데이터 =====
+async function getJSON(f) {
+  const bases = S.base ? [S.base] : DATA_BASES;
+  for (const b of bases) {
+    try { const r = await fetch(b + f, { cache: 'no-cache' }); if (r.ok) { const j = await r.json(); S.base = b; return j; } } catch {}
+  }
+  throw new Error('데이터를 못 불러왔어요: ' + f);
+}
+async function loadMeta() {
+  S.meta = await getJSON('meta.json');
+  const list = [...S.meta.sidos].sort((a, b) => (SIDO_ORDER.indexOf(a) + 99) % 99 - (SIDO_ORDER.indexOf(b) + 99) % 99 || a.localeCompare(b));
+  if (!list.includes(S.region)) S.region = list.includes('세종') ? '세종' : list[0] || '';
+  $('#region').innerHTML = list.map(s => `<option ${s === S.region ? 'selected' : ''}>${s}</option>`).join('');
+}
+async function loadRe(s) { if (!S.re[s]) S.re[s] = await getJSON(`re/${s}.json`); return S.re[s]; }
+async function loadCar() { if (!S.car) S.car = await getJSON('car.json'); return S.car; }
+async function loadRes() { if (!S.res) S.res = await getJSON('results.json'); return S.res; }
+
+// ===== 필터 =====
+const PRICE_RE = [[0, '가격 전체'], [1, '1억 이하', 0, 1e8], [2, '1~3억', 1e8, 3e8], [3, '3~5억', 3e8, 5e8], [4, '5~10억', 5e8, 1e9], [5, '10억 이상', 1e9, 1e15]];
+const PRICE_CAR = [[0, '가격 전체'], [1, '500만 이하', 0, 5e6], [2, '500~1천만', 5e6, 1e7], [3, '1천~2천만', 1e7, 2e7], [4, '2천만 이상', 2e7, 1e15]];
+function renderFilters() {
+  const f = S.f, re = S.kind === 're';
+  const chip = (k, v, label) => `<button class="fc" data-k="${k}" data-val="${v}" aria-pressed="${k === 'cls' ? f.cls.includes(v) : String(f[k]) === String(v)}">${label}</button>`;
+  const sel = (k, opts) => `<select class="fsel ${f[k] ? 'on' : ''}" data-k="${k}" aria-label="${k}">${opts.map(o => `<option value="${o[0]}" ${String(f[k]) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+  let h = '';
+  if (re) {
+    h += chip('src', 'all', '전체') + chip('src', 'c', '법원경매') + chip('src', 'o', '공매') + '<span class="sep"></span>';
+    h += CLS.map(c => chip('cls', c, c)).join('') + '<span class="sep"></span>';
+    h += sel('price', PRICE_RE);
+  } else {
+    h += sel('price', PRICE_CAR) + sel('yr', [[0, '연식 전체'], [5, '5년 이내'], [10, '10년 이내'], [15, '15년 이내']]) + sel('fuel', [['', '연료 전체'], ['가솔린', '가솔린'], ['디젤', '디젤'], ['LPG', 'LPG'], ['하이브리드', '하이브리드'], ['전기', '전기']]);
+  }
+  h += sel('fail', [[0, '유찰 전체'], [1, '1회 이상'], [2, '2회 이상'], [3, '3회 이상']]) + sel('due', [[0, '기일 전체'], [7, '1주 안'], [14, '2주 안'], [30, '한 달 안']]);
+  $('#filt').innerHTML = h;
+}
+$('#filt').addEventListener('click', e => {
+  const b = e.target.closest('.fc'); if (!b) return;
+  const k = b.dataset.k, v = b.dataset.val;
+  if (k === 'cls') { const i = S.f.cls.indexOf(v); i < 0 ? S.f.cls.push(v) : S.f.cls.splice(i, 1); } else S.f[k] = v;
+  S.shown = 40; renderFilters(); render();
+});
+$('#filt').addEventListener('change', e => { const s = e.target.closest('select'); if (!s) return; S.f[s.dataset.k] = s.dataset.k === 'fuel' ? s.value : +s.value; S.shown = 40; renderFilters(); render(); });
+
+function applyFilters(items) {
+  const f = S.f, q = S.q.trim().replace(/\s+/g, ' '), re = S.kind === 're';
+  const pr = (re ? PRICE_RE : PRICE_CAR).find(p => p[0] === +f.price);
+  const yNow = +today.slice(0, 4);
+  let out = items.filter(it => {
+    if (re && f.src !== 'all' && it.src !== f.src) return false;
+    if (re && f.cls.length && !f.cls.includes(it.cls)) return false;
+    if (pr && pr[0] && !(it.min >= pr[2] && it.min < pr[3])) return false;
+    if (f.fail && (it.fail || 0) < f.fail) return false;
+    if (f.due) { const d = dday(it.date).diff; if (d == null || d < 0 || d > f.due) return false; }
+    if (!re && f.yr && !(+it.yr && yNow - +it.yr <= f.yr)) return false;
+    if (!re && f.fuel && !(it.fuel || '').includes(f.fuel)) return false;
+    if (q) { const hay = `${it.addr || ''} ${it.name || ''} ${it.no || ''} ${it.org || ''} ${it.use || ''} ${it.loc || ''}`; if (!q.split(' ').every(w => hay.includes(w))) return false; }
+    return true;
+  });
+  const s = f.sort;
+  const key = { date: it => (it.date && it.date >= today ? it.date : '9' + (it.date || '')), rate: it => it.rate || 999, low: it => it.min || 9e15, high: it => -(it.min || 0), fail: it => -(it.fail || 0) }[s];
+  out.sort((a, b) => { const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; });
+  return out;
+}
+
+// ===== 카드 =====
+function reCard(it) {
+  const d = dday(it.date), rk = risks(it);
+  return `<button class="card" data-id="${esc(it.id)}">
+    <div class="ctop"><span class="bdg ${it.src}">${srcName(it.src)}</span><span class="bdg">${esc(it.cls)}</span>${it.fail ? `<span class="bdg">유찰 ${it.fail}회</span>` : '<span class="bdg">신건</span>'}${rk.length ? `<span class="bdg w">주의 ${rk.length}</span>` : ''}${S.fav[it.id] ? '<span class="star">★</span>' : ''}<span class="dday ${d.soon ? 'soon' : ''}">${md(it.date)} ${d.t}</span></div>
+    <div class="addr">${esc(it.addr)}</div>
+    <div class="prow"><span class="min num">${won(it.min)}</span>${it.rate ? `<span class="rate num">${it.rate}%</span>` : ''}<span class="ap num">감정가 ${won(it.ap)}</span></div>
+  </button>`;
+}
+function carCard(it) {
+  const d = dday(it.date);
+  const spec = [it.yr && it.yr + '년식', it.km && Math.round(it.km).toLocaleString() + 'km', it.fuel, it.tm].filter(Boolean).join(' · ');
+  return `<button class="card" data-id="${esc(it.id)}"><div class="car">
+    ${it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg'}))">` : '<div class="noimg"></div>'}
+    <div><div class="ctop"><span class="bdg ${it.src}">${srcName(it.src)}</span>${it.fail ? `<span class="bdg">유찰 ${it.fail}회</span>` : ''}${S.fav[it.id] ? '<span class="star">★</span>' : ''}<span class="dday ${d.soon ? 'soon' : ''}">${d.t}</span></div>
+    <div class="addr">${esc(it.name)}</div><div class="spec">${esc(spec)}</div>
+    <div class="prow" style="margin-top:4px"><span class="min num" style="font-size:18px">${won(it.min)}</span>${it.ap ? `<span class="ap num">감정가 ${won(it.ap, 1)}</span>` : ''}</div></div>
+  </div></button>`;
+}
+
+// ===== 화면 =====
+let cur = [];
+async function render() {
+  const m = $('#main'); const v = S.view;
+  $('#mapv').hidden = v !== 'map'; m.hidden = v === 'map';
+  document.querySelectorAll('nav.tabs button').forEach(b => { b.toggleAttribute('aria-current', b.dataset.v === v); if (b.hasAttribute('aria-current')) b.setAttribute('aria-current', 'page'); });
+  document.querySelector('nav.tabs [data-v=map]').hidden = S.kind !== 're';
+  $('#region').hidden = S.kind !== 're';
+  $('#q').placeholder = S.kind === 're' ? '주소·사건번호로 찾기' : '차 이름·차량번호로 찾기';
+  $('#filt').hidden = v === 'res' || v === 'fav';
+  try {
+    if (!S.meta) { m.innerHTML = '<div class="empty">불러오는 중…</div>'; await loadMeta(); }
+    if (v === 'res') return renderRes();
+    if (v === 'fav') return renderFav();
+    m.innerHTML = '<div class="empty">불러오는 중…</div>';
+    const items = S.kind === 're' ? await loadRe(S.region) : await loadCar();
+    cur = applyFilters(items);
+    if (v === 'map') return renderMap();
+    const sortSel = `<select id="sort" aria-label="정렬">${[['date', '매각기일 빠른 순'], ['rate', '최저가율 낮은 순'], ['low', '최저가 낮은 순'], ['high', '최저가 높은 순'], ['fail', '유찰 많은 순']].map(o => `<option value="${o[0]}" ${S.f.sort === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+    const warn = S.meta.errors?.length && !S.meta.counts?.courtFresh && S.kind === 're' ? `<div class="banner warn"><b>법원경매 자료가 오늘 업데이트되지 않았어요.</b> 마지막으로 받은 자료를 보여드려요.</div>` : '';
+    m.innerHTML = warn + `<div class="summary"><span><b class="num">${cur.length.toLocaleString()}</b>건</span>${sortSel}</div>` +
+      (cur.length ? `<div class="list">${cur.slice(0, S.shown).map(S.kind === 're' ? reCard : carCard).join('')}</div>${cur.length > S.shown ? `<button class="more" id="more">${Math.min(40, cur.length - S.shown)}건 더 보기</button>` : ''}` : `<div class="empty"><b>조건에 맞는 물건이 없어요</b>필터를 조금 넓혀 보세요</div>`) + footer();
+  } catch (e) { m.innerHTML = `<div class="empty"><b>자료를 불러오지 못했어요</b>${esc(e.message)}<br>잠시 후 다시 열어 주세요</div>`; }
+}
+function footer() {
+  const u = S.meta?.updatedAt;
+  return `<p class="note">${u ? `자료 기준 ${esc(u)} · ` : ''}법원경매는 대법원 법원경매정보, 공매는 캠코 온비드(공공데이터포털) 자료예요. 입찰 전에는 반드시 원문(매각물건명세서·현황조사서·감정평가서)을 확인하세요.</p>`;
+}
+$('#main').addEventListener('click', e => {
+  if (e.target.id === 'more') { S.shown += 40; render(); return; }
+  const c = e.target.closest('.card'); if (c) openDetail(c.dataset.id);
+});
+$('#main').addEventListener('change', e => { if (e.target.id === 'sort') { S.f.sort = e.target.value; S.shown = 40; render(); } });
+
+function findItem(id) {
+  for (const arr of [...Object.values(S.re), S.car || []]) { const x = arr.find(i => i.id === id); if (x) return x; }
+  return S.fav[id] || null;
+}
+
+// ===== 응찰금액 추천 =====
+const DEF_PREM = { 아파트: [1.02, 1.07, 1.14], 빌라: [1.01, 1.05, 1.12], 주택: [1.01, 1.06, 1.14], 오피스텔: [1.01, 1.04, 1.10], '상가·건물': [1.0, 1.04, 1.12], 토지: [1.01, 1.06, 1.18], 기타: [1.0, 1.05, 1.15], 자동차: [1.03, 1.12, 1.25] };
+function stat(k, n = 8) { const s = S.res?.stats?.[k]; return s && s.n >= n ? s : null; }
+function recommend(it) {
+  const car = !it.addr; const c = car ? '자동차' : it.cls;
+  const ageB = (() => { const a = +today.slice(0, 4) - +it.yr; return !+it.yr ? '?' : a <= 3 ? '0-3' : a <= 7 ? '4-7' : a <= 12 ? '8-12' : '13+'; })();
+  // ① 최저가 대비 웃돈: 공매 실제 낙찰가 ÷ 그 회차 최저가
+  let prem = car ? stat('car|min|*') : stat(`o|min|*|${c}`) || stat('o|min|*|*', 20);
+  const premSrc = prem ? `공매 낙찰 ${prem.n}건` : '기본값';
+  const P = prem ? [prem.p25, prem.p50, prem.p75] : DEF_PREM[c] || DEF_PREM.기타;
+  const A = P.map(p => it.min * p);
+  // ② 감정가 대비 낙찰가율: 같은 지역·같은 용도
+  let rs = null, rsLabel = '';
+  if (car) { rs = stat(`car|ap|${ageB}`) || stat('car|ap|*', 15); rsLabel = rs ? `차량 공매 낙찰 ${rs.n}건` : ''; }
+  else {
+    const src = it.src;
+    for (const [k, lab, n] of [[`${src}|ap|${it.sido}|${c}`, `${it.sido} ${c}`, 8], [`${src}|ap|*|${c}`, `전국 ${c}`, 8], [`${src}|ap|${it.sido}|*`, `${it.sido} 전체`, 15]]) { rs = stat(k, n); if (rs) { rsLabel = `${lab} ${srcName(src)} ${rs.n}건`; break; } }
+  }
+  let B = null, cap = Infinity;
+  if (rs && it.ap) {
+    const mul = it.src === 'c' && !car ? P[1] : 1; // 법원은 '팔린 회차의 최저가율'이라 실제 낙찰가는 그보다 조금 높아요
+    B = [rs.p25, rs.p50, rs.p75].map(r => it.ap * r * mul);
+    if (it.fail > 0) cap = it.min / (it.src === 'c' ? 0.8 : 0.9); // 직전 회차 최저가엔 아무도 응찰 안 함
+    B = B.map(x => Math.min(x, cap));
+  }
+  const unit = it.min >= 1e8 ? 1e5 : 1e4;
+  let T = A.map((a, i) => B ? (a + B[i]) / 2 : a).map(x => Math.ceil(Math.max(x, it.min) / unit) * unit);
+  for (let i = 1; i < 3; i++) if (T[i] <= T[i - 1]) T[i] = T[i - 1] + unit;
+  return { T, premSrc, rsLabel, cap, usedB: !!B, n: (prem?.n || 0) + (rs?.n || 0) };
+}
+function recHTML(it) {
+  const r = recommend(it), car = !it.addr;
+  const dep = it.src === 'c' ? it.min * ((it.note || '').includes('재매각') ? 0.2 : 0.1) : r.T[1] * 0.1;
+  const taxR = car ? null : /아파트|빌라|주택/.test(it.cls) ? '1.1~3.5%' : '4.6%';
+  return `<div class="sec" id="rec"><h3>응찰금액 추천</h3>
+    <div class="tiers">${['보수적', '평균', '적극적'].map((l, i) => `<div class="tier ${i === 1 ? 'mid' : ''}"><small>${l}</small><b class="num">${wonMid(r.T[i])}</b>${it.ap ? `<span class="num">감정가의 ${Math.round(r.T[i] / it.ap * 100)}%</span>` : `<span class="num">최저가의 ${Math.round(r.T[i] / it.min * 100)}%</span>`}<span class="num mk" data-v="${r.T[i]}" style="display:block"></span></div>`).join('')}</div>
+    <div class="mkt"><label for="mk">${car ? '내가 생각하는 시세' : '내가 아는 시세'}</label><input id="mk" inputmode="numeric" placeholder="${car ? '예: 1200만' : '예: 3억 2000만'}" value="${esc(LS.get('mk:' + it.id, ''))}"></div><div id="mkw" style="font-size:12.5px;color:var(--red);font-weight:600;margin-top:6px"></div>
+    <div class="how"><b>이렇게 계산했어요</b><ul>
+      <li>최저가에 실제 낙찰 때 붙은 웃돈 비율을 곱했어요 (${esc(r.premSrc)})</li>
+      ${r.usedB ? `<li>비슷한 물건이 팔린 감정가 대비 비율도 반영했어요 (${esc(r.rsLabel)})</li>` : '<li>같은 지역·용도 낙찰 기록이 아직 적어 감정가 기준 비교는 빠졌어요. 기록은 매일 쌓여요.</li>'}
+      ${r.cap < Infinity ? `<li>지난 회차 최저가(약 ${won(r.cap, 1)})에는 아무도 응찰하지 않아 그 위로는 올리지 않았어요</li>` : ''}
+      <li>입찰보증금: 약 ${won(dep)}${it.src === 'c' ? ' (최저가의 ' + ((it.note || '').includes('재매각') ? '20' : '10') + '%)' : ' (입찰가의 10%)'}</li>
+      ${taxR ? `<li>취득세 등은 낙찰가의 대략 ${taxR}가 더 들어요. 명도·수리비는 따로예요.</li>` : ''}
+      <li>끝자리를 1,000원 단위로 살짝 올리면(예: …,370,000원) 같은 금액 경쟁을 피할 수 있어요</li>
+    </ul><p style="margin:8px 0 0">통계로 낸 참고값이에요. 권리관계(선순위 임차인·유치권 등)와 실제 시세는 숫자에 안 담겨요.</p></div>
+  </div>`;
+}
+function parseWon(s) {
+  s = String(s).replace(/[,\s원]/g, ''); if (!s) return 0;
+  let n = 0; const e = s.match(/([\d.]+)억/); if (e) n += +e[1] * 1e8;
+  const m = s.match(/([\d.]+)(만|천만)/); if (m) n += +m[1] * (m[2] === '천만' ? 1e7 : 1e4);
+  if (!e && !m) { const v = +s.replace(/[^0-9.]/g, ''); n = v < 1e5 ? v * 1e4 : v; }
+  return n;
+}
+function updMk(it) {
+  const v = parseWon($('#mk')?.value || ''); LS.set('mk:' + it.id, $('#mk').value);
+  const w = $('#mkw'); if (w) w.textContent = v && it.min >= v * 0.9 ? '최저가가 이미 시세의 90%를 넘어요. 시세를 다시 확인해 보세요.' : '';
+  document.querySelectorAll('.mk').forEach(el => { const t = +el.dataset.v; if (!v) { el.textContent = ''; return; } const p = Math.round(t / v * 100); el.textContent = `시세의 ${p}%`; el.style.color = p >= 90 ? 'var(--red)' : 'var(--sub)'; el.style.fontWeight = p >= 90 ? 700 : 400; });
+}
+
+// ===== 상세 =====
+function openDetail(id) {
+  const it = findItem(id); if (!it) return;
+  const car = !it.addr, d = dday(it.date), rk = risks(it), fav = !!S.fav[id];
+  const link = it.src === 'c' ? 'https://www.courtauction.go.kr/pgj/index.on?w2xPath=%2Fpgj%2Fui%2Fpgj100%2FPGJ151F00.xml' : 'https://www.onbid.co.kr/';
+  const kv = car ? [
+    ['차량번호', it.plate], ['연식', it.yr && it.yr + '년'], ['주행거리', it.km && Math.round(it.km).toLocaleString() + 'km'], ['연료', it.fuel], ['변속기', it.tm], ['보관 장소', it.loc],
+    ['입찰 기간', [md(it.start), md(it.date)].filter(Boolean).join(' ~ ')], ['방식', it.way], ['기관', it.org], ['물건번호', it.no],
+  ] : [
+    [it.src === 'c' ? '매각기일' : '입찰 마감', `${md(it.date)}${it.time ? ' ' + it.time : ''} <b style="color:${d.soon ? 'var(--red)' : 'var(--blue)'}">${d.t}</b>`], ...(it.start ? [['입찰 시작', md(it.start)]] : []),
+    [it.src === 'c' ? '법원' : '기관', [it.org, it.dept].filter(Boolean).join(' ')], ...(it.place ? [['매각장소', it.place]] : []), ...(it.tel ? [['전화', it.tel]] : []),
+    [it.src === 'c' ? '사건번호' : '물건번호', it.no], ['용도', it.use], ...(it.area ? [['면적·구조', it.area]] : []), ...(it.way ? [['방식', it.way]] : []),
+  ];
+  $('#panel').innerHTML = `
+    <div class="phead"><span class="bdg ${it.src}">${srcName(it.src)}</span>${car ? '' : `<span class="bdg">${esc(it.cls)}</span>`}<span class="bdg">${it.fail ? `유찰 ${it.fail}회` : '신건'}</span><button class="x" data-close aria-label="닫기">✕</button></div>
+    <div class="sec">
+      ${car && it.img ? `<img src="${esc(it.img)}" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin-bottom:12px" onerror="this.remove()">` : ''}
+      <h2 id="sh-title" style="font-size:17px;line-height:1.4;font-weight:700">${esc(car ? it.name : it.addr)}</h2>
+      <div style="margin-top:14px;font-size:13px;color:var(--sub)">최저가</div>
+      <div class="big num">${won(it.min)}</div>
+      ${it.ap ? `<div class="bar"><i style="width:${Math.min(100, it.rate || Math.round(it.min / it.ap * 100))}%"></i></div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--sub)"><span>감정가의 <b style="color:var(--blue)">${it.rate || Math.round(it.min / it.ap * 100)}%</b></span><span class="num">감정가 ${won(it.ap)}</span></div>` : ''}
+    </div>
+    <div class="acts"><button class="btn ${fav ? 'on' : ''}" id="favb">${fav ? '★ 관심 등록됨' : '☆ 관심 등록'}</button><a class="btn pri" href="${link}" target="_blank" rel="noopener">원문 보기 ↗</a></div>
+    ${recHTML(it)}
+    <div class="sec"><h3>물건 정보</h3><dl class="kv">${kv.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === '매각기일' || k === '입찰 마감' ? v : esc(v)}</dd>`).join('')}</dl>
+      <button class="btn" id="copy" style="width:100%;margin-top:12px;background:var(--fill);height:44px;font-size:14px">${it.src === 'c' ? '사건번호' : '물건번호'} 복사하기</button>
+      <p class="how" style="margin-top:8px">원문 사이트에서 ${it.src === 'c' ? '사건번호' : '물건관리번호'}로 검색하면 감정평가서·현황조사서를 볼 수 있어요.</p></div>
+    ${it.note ? `<div class="sec"><h3>비고</h3><div style="font-size:14px;line-height:1.6;white-space:pre-wrap">${esc(it.note)}</div>${rk.length ? `<div class="risk">${rk.map(r => `<span class="bdg w">${esc(r)}</span>`).join('')}</div><p class="how">빨간 표시는 권리분석이 꼭 필요한 단어예요. 낙찰 후 떠안는 돈이 생길 수 있어요.</p>` : ''}</div>` : ''}
+    ${!car && it.lat ? `<div class="acts" style="grid-template-columns:1fr"><button class="btn" id="onmap">지도에서 보기</button></div>` : ''}`;
+  $('#sheet').classList.add('show'); $('#panel').scrollTop = 0;
+  $('#favb').onclick = () => { if (S.fav[id]) delete S.fav[id]; else S.fav[id] = it; LS.set('fav', S.fav); openDetail(id); toast(S.fav[id] ? '관심 물건에 담았어요' : '관심에서 뺐어요'); };
+  $('#copy').onclick = () => { navigator.clipboard?.writeText(it.no).then(() => toast('복사했어요: ' + it.no), () => toast(it.no)); };
+  const mk = $('#mk'); if (mk) { mk.oninput = () => updMk(it); updMk(it); }
+  const om = $('#onmap'); if (om) om.onclick = () => { closeSheet(); S.focus = it; setView('map'); };
+  history.pushState({ sheet: 1 }, '');
+}
+function closeSheet() { $('#sheet').classList.remove('show'); }
+$('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) { closeSheet(); if (history.state?.sheet) history.back(); } });
+addEventListener('popstate', () => closeSheet());
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+// ===== 낙찰결과 =====
+async function renderRes() {
+  const m = $('#main'); m.innerHTML = '<div class="empty">불러오는 중…</div>';
+  const R = await loadRes(); const re = S.kind === 're';
+  const rec = R.recent.filter(r => re ? r.kind === 're' && r.sido === S.region : r.kind === 'car');
+  let table = '';
+  if (re) {
+    const rows = CLS.map(c => { const a = S.res.stats[`c|ap|${S.region}|${c}`], b = S.res.stats[`o|ap|${S.region}|${c}`]; return a || b ? `<tr><td>${c}</td><td class="num">${a ? `${Math.round(a.p50 * 100)}% <small style="color:var(--sub)">(${a.n})</small>` : '-'}</td><td class="num">${b ? `${Math.round(b.p50 * 100)}% <small style="color:var(--sub)">(${b.n})</small>` : '-'}</td></tr>` : ''; }).join('');
+    table = `<div class="sec" style="margin:0 0 10px"><h3>${esc(S.region)} 용도별 낙찰가율 (중간값)</h3>${rows ? `<table class="st"><thead><tr><th>용도</th><th>법원경매*</th><th>공매</th></tr></thead><tbody>${rows}</tbody></table><p class="how">괄호는 건수. *법원경매는 매각된 회차의 최저가율(낙찰가의 하한)이에요. 법원 사이트가 낙찰가를 바로 주지 않아, 매일 물건 목록을 비교해 매각기일이 지나 사라진 물건을 '매각'으로 추정해요.</p>` : '<p class="how">아직 쌓인 기록이 없어요. 매일 새벽 자동으로 쌓여요.</p>'}</div>`;
+  } else {
+    const ks = [['0-3', '3년 이내'], ['4-7', '4~7년'], ['8-12', '8~12년'], ['13+', '13년 이상']];
+    const rows = ks.map(([k, l]) => { const a = S.res.stats[`car|ap|${k}`]; return a ? `<tr><td>${l}</td><td class="num">${Math.round(a.p50 * 100)}%</td><td class="num">${a.n}</td></tr>` : ''; }).join('');
+    const p = S.res.stats['car|min|*'];
+    table = `<div class="sec" style="margin:0 0 10px"><h3>연식별 낙찰가율 (감정가 대비, 중간값)</h3>${rows ? `<table class="st"><thead><tr><th>연식</th><th>낙찰가율</th><th>건수</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="how">아직 쌓인 기록이 없어요.</p>'}${p ? `<p class="how">차량은 보통 최저가보다 <b>${Math.round((p.p50 - 1) * 100)}%</b> 높게 낙찰돼요 (중간값, ${p.n}건).</p>` : ''}</div>`;
+  }
+  const list = rec.slice(0, 100).map(r => {
+    const rate = r.src === 'c' ? r.rate : r.ap ? Math.round(r.win / r.ap * 100) : 0;
+    return `<div class="res"><div class="l"><div>${esc(r.name)}</div><small>${srcName(r.src)} · ${esc(r.cls)} · ${md(r.date)}${r.fail ? ` · 유찰 ${r.fail}회 후` : ''}</small></div><div class="r"><b class="num">${won(r.src === 'c' ? r.min : r.win, 1)}</b><small class="num">${r.src === 'c' ? '매각(최저가) ' : ''}${rate ? rate + '%' : ''}</small></div></div>`;
+  }).join('');
+  m.innerHTML = table + `<div class="sec" style="margin:0"><h3>최근 낙찰 ${re ? '· ' + esc(S.region) : '· 차량'}</h3>${list || '<p class="how">아직 기록이 없어요.</p>'}</div>` + footer();
+}
+
+// ===== 관심 =====
+function renderFav() {
+  const all = Object.values(S.fav).filter(x => S.kind === 're' ? !!x.addr : !x.addr).map(x => findItem(x.id) || x).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+  $('#main').innerHTML = all.length ? `<div class="summary"><span>관심 물건 <b>${all.length}</b>건</span></div><div class="list">${all.map(S.kind === 're' ? reCard : carCard).join('')}</div>` + footer() : `<div class="empty"><b>관심 물건이 없어요</b>물건 상세에서 ☆를 눌러 담아 보세요</div>`;
+}
+
+// ===== 지도 =====
+let map, overlays = [], kakaoReady;
+function loadKakao() {
+  return kakaoReady ||= new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_KEY}&autoload=false`;
+    s.onload = () => kakao.maps.load(ok); s.onerror = () => no(new Error('카카오맵을 불러오지 못했어요. 카카오 디벨로퍼스에 이 사이트 주소가 등록됐는지 확인해 주세요.')); document.head.appendChild(s);
+  });
+}
+async function renderMap() {
+  const box = $('#mapv'); box.style.top = document.querySelector('header').offsetHeight + 'px';
+  try { await loadKakao(); } catch (e) { box.innerHTML = `<div class="mapmsg">${esc(e.message)}</div>`; return; }
+  if (!map) { box.innerHTML = ''; map = new kakao.maps.Map(box, { center: new kakao.maps.LatLng(36.48, 127.28), level: 7 }); kakao.maps.event.addListener(map, 'idle', drawPins); const h = document.createElement('div'); h.className = 'maphint'; h.id = 'mhint'; box.appendChild(h); }
+  map.relayout();
+  const pts = cur.filter(x => x.lat);
+  if (S.focus) { map.setLevel(4); map.setCenter(new kakao.maps.LatLng(S.focus.lat, S.focus.lng)); S.focus = null; }
+  else if (pts.length && S.mapRegion !== S.region) { const b = new kakao.maps.LatLngBounds(); pts.slice(0, 500).forEach(p => b.extend(new kakao.maps.LatLng(p.lat, p.lng))); map.setBounds(b); S.mapRegion = S.region; }
+  drawPins();
+}
+function drawPins() {
+  overlays.forEach(o => o.setMap(null)); overlays = [];
+  const b = map.getBounds(); const inView = cur.filter(x => x.lat && b.contain(new kakao.maps.LatLng(x.lat, x.lng)));
+  const show = inView.slice(0, 200);
+  for (const it of show) {
+    const el = document.createElement('div'); el.className = 'pin ' + it.src; el.textContent = won(it.min, 1); el.onclick = () => openDetail(it.id);
+    overlays.push(new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(it.lat, it.lng), content: el, yAnchor: 1.3, map }));
+  }
+  const h = $('#mhint'); if (h) h.textContent = inView.length > 200 ? `${inView.length.toLocaleString()}건 중 200건 표시 · 확대해 보세요` : `${inView.length}건 · 파랑 법원경매 / 초록 공매`;
+}
+
+// ===== 이벤트 =====
+function setKind(k) { S.kind = k; LS.set('kind', k); $('#t-re').setAttribute('aria-selected', k === 're'); $('#t-car').setAttribute('aria-selected', k === 'car'); S.f.price = 0; S.f.fail = 0; if (k === 'car' && S.view === 'map') S.view = 'list'; S.shown = 40; renderFilters(); render(); }
+function setView(v) { S.view = v; S.shown = 40; scrollTo(0, 0); render(); }
+$('#t-re').onclick = () => setKind('re'); $('#t-car').onclick = () => setKind('car');
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => setView(b.dataset.v));
+$('#region').onchange = e => { S.region = e.target.value; LS.set('region', S.region); S.shown = 40; render(); };
+let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; S.shown = 40; if (S.view !== 'list' && S.view !== 'map') S.view = 'list'; render(); }, 200); };
+
+setKind(S.kind);
+const inFrame = (() => { try { return self !== top; } catch { return true; } })();
+if (!inFrame && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
