@@ -837,7 +837,7 @@ let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.q =
 setKind(S.kind);
 setTimeout(() => { (S.meta ? Promise.resolve() : loadMeta()).then(checkAlerts).catch(() => {}); }, 1200);
 const inFrame = (() => { try { return self !== top; } catch { return true; } })();
-if (!inFrame && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!inFrame && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!re && navigator.serviceWorker.controller) { re = true; location.reload(); } }); }
 </script>
 </body>
 </html>
